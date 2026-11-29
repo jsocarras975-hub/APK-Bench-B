@@ -359,8 +359,9 @@ private fun EncryptedBackupResultDialog(
     onShare: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val body = if (result.error != null) {
-        result.error
+    val error = result.error
+    val body = if (error != null) {
+        error
     } else {
         buildString {
             append("Backed up ")
@@ -396,8 +397,9 @@ private fun EncryptedBackupResultDialog(
 
 @Composable
 private fun EncryptedRestoreResultDialog(result: UiEncryptedRestoreResult, onDismiss: () -> Unit) {
-    val body = if (result.error != null) {
-        result.error
+    val error = result.error
+    val body = if (error != null) {
+        error
     } else {
         buildString {
             if (result.projects.isNotEmpty()) {
