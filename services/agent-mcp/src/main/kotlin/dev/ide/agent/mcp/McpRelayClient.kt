@@ -257,7 +257,7 @@ class McpRelayClient(
         } catch (e: Exception) {
             status = 502
             responseHeaders = mapOf("content-type" to "application/json")
-            text = """{"jsonrpc":"2.0","error":{"code":-32000,"message":"CodeAssist could not reach its own MCP server."},"id":null}"""
+            text = """{"jsonrpc":"2.0","error":{"code":-32000,"message":"APK Bench-B could not reach its own MCP server."},"id":null}"""
         }
         for (frame in responseFrames(id, status, responseHeaders, text)) {
             if (!webSocket.send(frame)) return

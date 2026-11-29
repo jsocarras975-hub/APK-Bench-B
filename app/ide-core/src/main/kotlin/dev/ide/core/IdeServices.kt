@@ -2135,7 +2135,7 @@ class IdeServices private constructor(
         val props = java.util.Properties().apply { putAll(cachedProjectSettings()) }
         props.setProperty(key, value)
         projectSettingsCache = props
-        storeProps(projectSettingsFile, props, "CodeAssist project settings")
+        storeProps(projectSettingsFile, props, "APK Bench-B project settings")
         projectSettingsStamp = fileStamp(projectSettingsFile)
     }
 
@@ -2209,7 +2209,7 @@ class IdeServices private constructor(
         for ((id, sev) in profile.severityOverrides) if (id !in profile.disabled) props.setProperty(
             id.value, sev.name
         )
-        storeProps(inspectionsFile, props, "CodeAssist inspection profile")
+        storeProps(inspectionsFile, props, "APK Bench-B inspection profile")
     }
 
     private fun loadInspectionProfile(): AnalysisProfile {

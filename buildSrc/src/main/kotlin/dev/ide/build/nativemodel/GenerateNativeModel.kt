@@ -31,7 +31,7 @@ abstract class GenerateNativeModel : DefaultTask() {
 
     init {
         group = "build setup"
-        description = "Exports the Gradle model as .platform/gradle-model.json for CodeAssist's own build system."
+        description = "Exports the Gradle model as .platform/gradle-model.json for APK Bench-B's own build system."
         outputs.upToDateWhen { false }
     }
 

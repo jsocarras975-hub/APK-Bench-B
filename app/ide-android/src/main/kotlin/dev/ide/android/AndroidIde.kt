@@ -1190,7 +1190,7 @@ object AndroidIde {
                 val consented = props.getProperty("plugins.consented").orEmpty().split(',').filter { it.isNotBlank() }.toSet()
                 props.setProperty("plugins.consented", (consented + pluginId).sorted().joinToString(","))
             }
-            file.outputStream().use { props.store(it, "CodeAssist plugin sandbox") }
+            file.outputStream().use { props.store(it, "APK Bench-B plugin sandbox") }
         }
     }
 

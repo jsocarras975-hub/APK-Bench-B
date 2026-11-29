@@ -189,7 +189,7 @@ class IosBackend(
         preferences = preferences,
         adopt = { dir ->
             if (!IosFiles.isDirectory(dir)) {
-                "That download isn't a project CodeAssist can open"
+                "That download isn't a project APK Bench-B can open"
             } else {
                 // Nothing else to do: [projects] lists the directories under the root, so an unpacked
                 // archive is a project the moment it lands. The picker is told to look again by the screen

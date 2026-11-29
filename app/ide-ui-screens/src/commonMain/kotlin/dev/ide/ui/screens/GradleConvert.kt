@@ -198,7 +198,7 @@ fun ArchiveProjectDialog(
 }
 
 /**
- * The shared "Convert to a CodeAssist project?" flow, hosted in [EditorCenter]. Opened from the compatibility
+ * The shared "Convert to a APK Bench-B project?" flow, hosted in [EditorCenter]. Opened from the compatibility
  * banner's Convert action or auto-opened once after an import where Convert was chosen. Lists the importer's
  * unresolved [notes] as a caution (they won't be re-checked after conversion), performs the move-to-backup via
  * [IdeBackend.projects] convertToNative, then offers an Undo (revert) before dismissing.

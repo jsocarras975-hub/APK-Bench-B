@@ -468,7 +468,7 @@ class BuildDaemonService : Service() {
         if (nm != null && nm.getNotificationChannel(CHANNEL_ID) == null) {
             nm.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, "Builds", NotificationManager.IMPORTANCE_LOW).apply {
-                    description = "Shown while CodeAssist is building or running your project"
+                    description = "Shown while APK Bench-B is building or running your project"
                 },
             )
         }

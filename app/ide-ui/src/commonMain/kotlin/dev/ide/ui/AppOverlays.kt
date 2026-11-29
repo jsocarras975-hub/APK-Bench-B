@@ -108,7 +108,7 @@ internal fun AppOverlays(
     BusyOverlay(visible = importBusy, label = stringResource(Res.string.import_gradle_busy))
 }
 
-/** "Learn CodeAssist in a few minutes": offered once, right after onboarding. */
+/** "Learn APK Bench-B in a few minutes": offered once, right after onboarding. */
 @Composable
 private fun LearnTourOffer(onStart: () -> Unit, onDismiss: () -> Unit) {
     dev.ide.ui.dialog.AlertDialog(

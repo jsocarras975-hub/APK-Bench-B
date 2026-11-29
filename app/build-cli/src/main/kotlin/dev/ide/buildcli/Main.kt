@@ -123,7 +123,7 @@ private const val TASK_PREVIEW = 10
 private fun create(options: Options): Int {
     val template = options.template ?: throw UsageError("create needs --template (see `codeassist templates`)")
     if (HeadlessEngine.isWorkspace(options.project)) {
-        throw UsageError("${options.project} already holds a CodeAssist project")
+        throw UsageError("${options.project} already holds a APK Bench-B project")
     }
     val name = options.name ?: options.project.fileName?.toString() ?: "Untitled"
     val args = mapOf("name" to name, "packageName" to options.packageName) + options.templateArgs
@@ -159,10 +159,10 @@ private fun openEngine(options: Options): HeadlessEngine {
     if (!HeadlessEngine.isWorkspace(options.project)) {
         val hint = if (Files.exists(options.project.resolve("settings.gradle")) ||
             Files.exists(options.project.resolve("settings.gradle.kts"))
-        ) " It looks like a Gradle project: open it in CodeAssist once (which imports it) and commit the" +
+        ) " It looks like a Gradle project: open it in APK Bench-B once (which imports it) and commit the" +
             " .platform directory it writes."
         else ""
-        throw UsageError("${options.project} is not a CodeAssist project (no .platform/workspace.json).$hint")
+        throw UsageError("${options.project} is not a APK Bench-B project (no .platform/workspace.json).$hint")
     }
     return HeadlessEngine.open(options.project, options.cacheDir)
 }
@@ -250,8 +250,8 @@ private class Reporter(private val options: Options) {
     private val started = System.currentTimeMillis()
 
     fun start(taskId: String) {
-        println("CodeAssist ${version()} — $taskId in ${options.project}")
-        github.beginLogGroup("CodeAssist build log")
+        println("APK Bench-B ${version()} — $taskId in ${options.project}")
+        github.beginLogGroup("APK Bench-B build log")
     }
 
     fun logLine(line: dev.ide.ui.backend.BuildLogLine) {
@@ -272,7 +272,7 @@ private class Reporter(private val options: Options) {
                 unresolved.entries.joinToString("; ") { (m, c) -> "$m → ${c.joinToString(", ")}" }
         )
         github.summary(buildString {
-            appendLine("## CodeAssist build: unresolved dependencies")
+            appendLine("## APK Bench-B build: unresolved dependencies")
             appendLine()
             unresolved.forEach { (module, coordinates) ->
                 coordinates.forEach { appendLine("- `$module` → `$it`") }
@@ -356,7 +356,7 @@ internal fun version(): String =
     Reporter::class.java.`package`?.implementationVersion ?: "dev"
 
 private val USAGE = """
-    codeassist — build a CodeAssist project with the IDE's own build system.
+    codeassist — build a APK Bench-B project with the IDE's own build system.
 
     Usage:
       codeassist [assemble] [options]   Build a variant and report its artifact (the default command)

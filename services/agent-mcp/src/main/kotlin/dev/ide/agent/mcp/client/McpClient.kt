@@ -251,7 +251,7 @@ class McpClient(
             } else {
                 putJsonObject("error") {
                     put("code", -32601)
-                    put("message", "CodeAssist does not support $method")
+                    put("message", "APK Bench-B does not support $method")
                 }
             }
         }

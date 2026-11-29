@@ -474,7 +474,7 @@ class AgentLoop(
         val estimate = RequestPacer.estimateTokens(request)
         if (estimate < limit * 9 / 10) return null
         return "This conversation is about $estimate tokens, more than the ${quota.model?.let { "'$it'" } ?: "model"}'s " +
-            "limit of $limit input tokens per minute, so it is refused however long CodeAssist waits. Start a new " +
+            "limit of $limit input tokens per minute, so it is refused however long APK Bench-B waits. Start a new " +
             "chat, or pick a model with a higher limit."
     }
 

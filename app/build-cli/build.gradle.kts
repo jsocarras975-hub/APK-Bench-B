@@ -34,7 +34,7 @@ dependencies {
 tasks.jar {
     manifest {
         attributes(
-            "Implementation-Title" to "CodeAssist build CLI",
+            "Implementation-Title" to "APK Bench-B build CLI",
             "Implementation-Version" to (providers.gradleProperty("cliVersion").orNull ?: project.version),
         )
     }

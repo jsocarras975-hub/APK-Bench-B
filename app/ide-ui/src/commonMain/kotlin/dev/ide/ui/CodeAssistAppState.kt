@@ -1550,7 +1550,7 @@ class CodeAssistAppState(
         }
     }
 
-    /** The one-time "Learn CodeAssist" offer, raised after onboarding. */
+    /** The one-time "Learn APK Bench-B" offer, raised after onboarding. */
     var showLearnTourOffer: Boolean by mutableStateOf(false)
         private set
 

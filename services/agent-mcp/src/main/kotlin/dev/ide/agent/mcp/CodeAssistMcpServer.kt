@@ -63,7 +63,7 @@ object CodeAssistMcpServer {
     }
 
     private val INSTRUCTIONS = """
-        These tools act on the project open in CodeAssist, an IDE for Android, Java and Kotlin that runs on the
+        These tools act on the project open in APK Bench-B, an IDE for Android, Java and Kotlin that runs on the
         user's phone (and on desktop). The user sees every change in their editor as you make it.
 
         - Start with project_overview: it lists the modules, their types, source roots and dependencies.
@@ -74,7 +74,7 @@ object CodeAssistMcpServer {
           real behavior use run_program (a console main) or run_task (see list_tasks) to build.
         - A call that takes longer than about a minute and a half returns a job id instead of a result: call
           task_status with it until it finishes. Builds, especially a first build, often do.
-        - CodeAssist builds without Gradle and runs programs by interpreting bytecode on its own VM, on Android's
+        - APK Bench-B builds without Gradle and runs programs by interpreting bytecode on its own VM, on Android's
           runtime. There is no shell. A program runs single-threaded, invokedynamic bootstraps are unsupported,
           and the device's minimum SDK applies. Do not assume desktop tooling is available.
         - To add a library use search_dependency, then add_dependency.
@@ -266,7 +266,7 @@ object CodeAssistMcpServer {
         tools: AgentToolRegistry,
     ): McpServerFeatures.SyncPromptSpecification {
         val prompt = McpSchema.Prompt.builder(AGENT_PROMPT)
-            .description("The CodeAssist agent grounding: what this IDE is and how to work in it.")
+            .description("The APK Bench-B agent grounding: what this IDE is and how to work in it.")
             .build()
         return McpServerFeatures.SyncPromptSpecification(prompt) { _, _ ->
             // An MCP client gets both halves in one blob: this is a one-shot prompt resource, not a running
@@ -281,7 +281,7 @@ object CodeAssistMcpServer {
                 ).build(),
             )
             McpSchema.GetPromptResult.builder(messages)
-                .description("CodeAssist agent grounding and working rules.")
+                .description("APK Bench-B agent grounding and working rules.")
                 .build()
         }
     }

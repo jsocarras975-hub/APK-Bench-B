@@ -192,7 +192,7 @@ internal fun LaunchSplash(
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("CodeAssist couldn't start", color = Color(0xFFE6E6EE), fontSize = 16.sp)
+                Text("APK Bench-B couldn't start", color = Color(0xFFE6E6EE), fontSize = 16.sp)
                 Text(
                     error,
                     color = Color(0xFF9A9AAA),

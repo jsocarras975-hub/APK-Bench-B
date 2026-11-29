@@ -425,7 +425,7 @@ internal class ProjectBackend(
         return withContext(Dispatchers.IO) {
             runCatching {
                 val next = mgr.importProjectFolder(Paths.get(sourceRootPath))
-                    ?: return@runCatching UiProjectResult(false, "That folder isn't a CodeAssist or Gradle project.")
+                    ?: return@runCatching UiProjectResult(false, "That folder isn't a APK Bench-B or Gradle project.")
                 ctx.swapEngine(next)
                 UiProjectResult(true, "Imported ${next.projectDisplayName()}", next.workspaceRoot.toString())
             }.getOrElse { e ->
@@ -535,7 +535,7 @@ internal class ProjectBackend(
                     files = preview.entries.map { UiPackagedEntry(it.path, it.size) },
                     compatible = compatible,
                     incompatibleReason = if (compatible) null
-                    else "This package was created by a newer version of CodeAssist. Update to import it.",
+                    else "This package was created by a newer version of APK Bench-B. Update to import it.",
                     screenshots = preview.screenshots,
                 )
             }.getOrNull()
@@ -549,7 +549,7 @@ internal class ProjectBackend(
                 val next = mgr.importProject(archivePath, projectName)
                     ?: return@runCatching UiProjectResult(
                         false,
-                        "That file isn't a CodeAssist project package, or it needs a newer version of CodeAssist.",
+                        "That file isn't a APK Bench-B project package, or it needs a newer version of APK Bench-B.",
                     )
                 ctx.swapEngine(next)
                 UiProjectResult(true, "Imported ${next.projectDisplayName()}", next.workspaceRoot.toString())
