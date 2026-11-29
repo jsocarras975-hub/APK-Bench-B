@@ -6,6 +6,7 @@ import dev.ide.core.sync.ProjectSyncOutcome
 import dev.ide.android.support.resources.LauncherIcon
 import dev.ide.core.BackendContext
 import dev.ide.core.project.ImportableKind
+import dev.ide.core.project.ZipBuildStart
 import dev.ide.core.project.CaprojFormat
 import dev.ide.core.project.ProjectIconLocator
 import dev.ide.core.project.ProjectPackaging
@@ -458,33 +459,56 @@ internal class ProjectBackend(
         archivePath: String,
         chosenRelativePath: String?,
         release: Boolean,
+        bundle: Boolean,
         skipPreflight: Boolean,
     ): UiOneTapBuild {
         val mgr = ctx.manager ?: return UiOneTapBuild(error = "One-tap build is not supported by this backend")
         return withContext(Dispatchers.IO) {
             runCatching {
-                val start = mgr.buildZipToApk(archivePath, chosenRelativePath, release, skipPreflight)
+                val start = mgr.buildZipToApk(archivePath, chosenRelativePath, release, bundle, skipPreflight)
                 // The import opened the project as an engine; make it the active one, as the picker import
                 // does, so the build state the UI watches follows this project, not the previous one.
                 start.engine?.let { ctx.swapEngine(it) }
-                UiOneTapBuild(
-                    projectName = start.projectName,
-                    projectRootPath = start.projectRootPath,
-                    taskId = start.taskId,
-                    taskLabel = start.taskLabel,
-                    installsApp = start.installsApp,
-                    notes = start.notes,
-                    choices = start.choices.map { UiArchiveProject(it.path.toString(), it.relativePath, it.kind.toUi()) },
-                    error = start.error,
-                    needsKeystore = start.needsKeystore,
-                    preflight = start.preflight.map { UiPreflightIssue(it.blocking, it.message) },
-                )
+                start.toUi()
             }.getOrElse { e ->
                 log.error("One-tap build failed for $archivePath", e)
                 UiOneTapBuild(error = e.message ?: "One-tap build failed")
             }
         }
     }
+
+    override suspend fun buildProjectFolderToApk(
+        folderPath: String,
+        release: Boolean,
+        bundle: Boolean,
+        skipPreflight: Boolean,
+    ): UiOneTapBuild {
+        val mgr = ctx.manager ?: return UiOneTapBuild(error = "One-tap build is not supported by this backend")
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val start = mgr.buildFolderToApk(folderPath, release, bundle, skipPreflight)
+                start.engine?.let { ctx.swapEngine(it) }
+                start.toUi()
+            }.getOrElse { e ->
+                log.error("One-tap folder build failed for $folderPath", e)
+                UiOneTapBuild(error = e.message ?: "One-tap build failed")
+            }
+        }
+    }
+
+    private fun ZipBuildStart.toUi() = UiOneTapBuild(
+        projectName = projectName,
+        projectRootPath = projectRootPath,
+        taskId = taskId,
+        taskLabel = taskLabel,
+        installsApp = installsApp,
+        isBundle = isBundle,
+        notes = notes,
+        choices = choices.map { UiArchiveProject(it.path.toString(), it.relativePath, it.kind.toUi()) },
+        error = error,
+        needsKeystore = needsKeystore,
+        preflight = preflight.map { UiPreflightIssue(it.blocking, it.message) },
+    )
 
     // ---- built APK library ("My APKs") + APK inspector ----
 
@@ -519,6 +543,7 @@ internal class ProjectBackend(
         versionName = versionName,
         dateText = dateText,
         sizeBytes = sizeBytes,
+        isBundle = isBundle,
     )
 
     private fun dev.ide.core.apk.ApkInfo.toUi() = UiApkInfo(

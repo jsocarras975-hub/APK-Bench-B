@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.ide.ui.backend.RunStatus
 import dev.ide.ui.backend.UiForgeRepo
 import dev.ide.ui.backend.UiProjectFolderKind
 import dev.ide.ui.backend.VcsService
@@ -54,8 +55,15 @@ import dev.ide.vcs.ui.generated.resources.vcs_clone_action
 import dev.ide.vcs.ui.generated.resources.vcs_clone_auth_signed_in
 import dev.ide.vcs.ui.generated.resources.vcs_clone_auth_signed_out
 import dev.ide.vcs.ui.generated.resources.vcs_clone_auth_title
+import dev.ide.vcs.ui.generated.resources.vcs_clone_build
+import dev.ide.vcs.ui.generated.resources.vcs_clone_build_done
+import dev.ide.vcs.ui.generated.resources.vcs_clone_build_failed
+import dev.ide.vcs.ui.generated.resources.vcs_clone_build_saved
+import dev.ide.vcs.ui.generated.resources.vcs_clone_building
+import dev.ide.vcs.ui.generated.resources.vcs_clone_done
 import dev.ide.vcs.ui.generated.resources.vcs_clone_folder
 import dev.ide.vcs.ui.generated.resources.vcs_clone_none
+import dev.ide.vcs.ui.generated.resources.vcs_clone_open
 import dev.ide.vcs.ui.generated.resources.vcs_clone_search
 import dev.ide.vcs.ui.generated.resources.vcs_clone_sign_in
 import dev.ide.vcs.ui.generated.resources.vcs_clone_title
@@ -98,6 +106,38 @@ internal fun CloneScreen(ctx: ScreenContext) {
     // The last clone was refused for want of credentials. A private repository is the usual cause, and the
     // fix is an account on this screen, which a bare "authentication failed" does not point at.
     var authFailed by remember { mutableStateOf(false) }
+    // Phase 5: the last clone that finished. Held so the screen can offer to build it with the one-tap flow
+    // instead of opening the editor straight away (a plugin screen cannot navigate to the one-tap screen,
+    // so the folder build is called directly and its result watched here).
+    var cloned by remember { mutableStateOf<ClonedFolder?>(null) }
+    var cloneBuild by remember { mutableStateOf<CloneBuild>(CloneBuild.Idle) }
+    var builtRoot by remember { mutableStateOf("") }
+    var buildingTask by remember { mutableStateOf("") }
+    val buildState by ctx.backend.build.buildState.collectAsState()
+
+    // The one-tap completion, mirrored from OneTapBuildScreen: while a clone build is running, a
+    // successful build records the APKs it wrote into My APKs; a failed one just says so here.
+    // CloneBuild.Building is only entered after the folder build returned (the task is then Running),
+    // so a Succeeded left over from an earlier build cannot fire this early.
+    LaunchedEffect(buildState.status, cloneBuild) {
+        if (cloneBuild != CloneBuild.Building || buildingTask.isEmpty()) return@LaunchedEffect
+        when (buildState.status) {
+            RunStatus.Succeeded -> {
+                val root = builtRoot
+                val name = cloned?.name ?: ""
+                scope.launch {
+                    val recorded = if (root.isNotEmpty()) ctx.backend.projects.recordBuiltApks(root, name) else emptyList()
+                    cloneBuild = if (recorded.isNotEmpty()) CloneBuild.Saved else CloneBuild.Done
+                }
+                buildingTask = ""
+            }
+            RunStatus.Failed -> {
+                cloneBuild = CloneBuild.Failed
+                buildingTask = ""
+            }
+            else -> Unit
+        }
+    }
 
     // Debounced so typing a search term does not fire a request per keystroke.
     // Keyed on the accounts themselves, not their count: signing the same account in again after the
@@ -121,14 +161,40 @@ internal fun CloneScreen(ctx: ScreenContext) {
         scope.launch {
             unrecognized = null
             authFailed = false
+            cloned = null
+            cloneBuild = CloneBuild.Idle
+            builtRoot = ""
+            buildingTask = ""
             val result = vcs.cloneRepository(target, name)
             feedback.show(result)
             authFailed = !result.ok && result.authRequired
             val path = result.path
             if (!result.ok || path == null) return@launch
-            // The clone is a listable project either way. Only an unrecognized one stops here for an answer.
+            // The clone is a listable project either way. An unrecognized one stops here for an answer
+            // (the notice below); a recognized one stays on this screen so it can be built with one tap
+            // or opened — it used to open straight away, which left no way to reach the build.
+            cloned = ClonedFolder(name, path)
             if (result.projectKind == UiProjectFolderKind.UNKNOWN) unrecognized = ClonedFolder(name, path)
-            else ctx.backend.projects.openProject(path)
+        }
+    }
+
+    // Phase 5: build the clone with the one-tap flow (debug APK). The folder build imports the clone the
+    // same way a zip's project is imported, then starts the build; the LaunchedEffect above watches it.
+    // Starting (the import, before any task exists) is separate from Building so a second tap cannot
+    // start a second build while the first is still being set up.
+    fun startCloneBuild() {
+        val c = cloned ?: return
+        if (cloneBuild == CloneBuild.Starting || cloneBuild == CloneBuild.Building) return
+        cloneBuild = CloneBuild.Starting
+        scope.launch {
+            val result = ctx.backend.projects.buildProjectFolderToApk(c.path, release = false, bundle = false)
+            if (result.error != null) {
+                cloneBuild = CloneBuild.Failed
+                return@launch
+            }
+            builtRoot = result.projectRootPath
+            buildingTask = result.taskId
+            cloneBuild = CloneBuild.Building
         }
     }
 
@@ -162,6 +228,52 @@ internal fun CloneScreen(ctx: ScreenContext) {
                         LinearProgressIndicator({ activity.fraction }, Modifier.fillMaxWidth().height(3.dp))
                     } else {
                         LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+                    }
+                }
+                // Phase 5: the clone that just finished, with its one-tap build. Shown only for a
+                // recognized project — an unrecognized clone gets the notice below instead, since there
+                // is nothing to build. The build runs a debug APK; a successful one lands in My APKs.
+                cloned?.let { c ->
+                    if (unrecognized == null) {
+                        Text(
+                            stringResource(Res.string.vcs_clone_done, c.name),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        PrimaryButton(
+                            stringResource(Res.string.vcs_clone_build),
+                            ::startCloneBuild,
+                            icon = CaIcons.hammer,
+                        )
+                        TextButton(onClick = { scope.launch { ctx.backend.projects.openProject(c.path) } }) {
+                            Text(stringResource(Res.string.vcs_clone_open))
+                        }
+                        when (cloneBuild) {
+                            CloneBuild.Starting, CloneBuild.Building -> {
+                                Text(
+                                    stringResource(Res.string.vcs_clone_building),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp))
+                            }
+                            CloneBuild.Saved -> Text(
+                                stringResource(Res.string.vcs_clone_build_saved),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            CloneBuild.Done -> Text(
+                                stringResource(Res.string.vcs_clone_build_done),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            CloneBuild.Failed -> Text(
+                                stringResource(Res.string.vcs_clone_build_failed),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            CloneBuild.Idle -> Unit
+                        }
                     }
                 }
             }
@@ -232,6 +344,18 @@ internal fun CloneScreen(ctx: ScreenContext) {
 
 /** A clone that finished, waiting on the user because nothing recognized what it holds. */
 private data class ClonedFolder(val name: String, val path: String)
+
+/** Phase 5: the state of the one-tap build started from a finished clone. Starting is the import
+ *  (no build task exists yet); Building is entered only once the task is running, so a Succeeded
+ *  left over from an earlier build cannot be mistaken for this one finishing. */
+private sealed interface CloneBuild {
+    data object Idle : CloneBuild
+    data object Starting : CloneBuild
+    data object Building : CloneBuild
+    data object Saved : CloneBuild
+    data object Done : CloneBuild
+    data object Failed : CloneBuild
+}
 
 /**
  * Said in place, on the clone screen, the moment a clone turns out to hold no project the IDE understands.

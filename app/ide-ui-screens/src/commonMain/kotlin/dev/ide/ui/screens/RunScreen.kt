@@ -162,7 +162,7 @@ fun RunScreen(
             }
             return@Column
         }
-        BuildPhaseStrip(rc, build, onOpenDiagnostic)
+        BuildPhaseStrip(backend, rc, build, onOpenDiagnostic)
         // A windowed program shows its window; a console program shows only its transcript.
         rc.frame?.let { frame ->
             RunSurface(
@@ -303,7 +303,7 @@ private fun RunStatusPill(console: RunConsoleUi, buildFailed: Boolean, tests: Ui
  * there are no problems to show.
  */
 @Composable
-private fun BuildPhaseStrip(console: RunConsoleUi, build: BuildState, onOpen: (BuildDiagnosticUi) -> Unit) {
+private fun BuildPhaseStrip(backend: IdeBackend, console: RunConsoleUi, build: BuildState, onOpen: (BuildDiagnosticUi) -> Unit) {
     val building = console.phase == RunPhase.Building
     val errors = build.diagnostics.count { it.severity == UiSeverity.Error }
     val failed = build.status == RunStatus.Failed && !build.stopped
@@ -311,7 +311,13 @@ private fun BuildPhaseStrip(console: RunConsoleUi, build: BuildState, onOpen: (B
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         // Plain-language headline for a failed build, above the untouched diagnostics and raw log.
         if (failed) {
-            PlainErrorCard(explainBuildFailure(build.diagnostics, build.log.map { it.message }))
+            val explanation = explainBuildFailure(build.diagnostics, build.log.map { it.message })
+            val rawError = build.diagnostics.firstOrNull { it.severity == UiSeverity.Error }?.message
+                ?: build.log.firstOrNull { it.message.contains("error", ignoreCase = true) }?.message
+                ?: ""
+            PlainErrorCard(explanation) {
+                AiFixItSection(backend, explanation, rawError)
+            }
         }
         if (building) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

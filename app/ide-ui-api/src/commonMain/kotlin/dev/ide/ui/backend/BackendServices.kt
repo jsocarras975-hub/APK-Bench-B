@@ -977,13 +977,29 @@ interface ProjectService {
      * [UiOneTapBuild.error] is set when the chain stopped before a build started. A started build streams
      * through [BuildService.buildState] like any other Run. With [release] true the chain builds the
      * release variant and signs it with the first registered keystore (assigning it to `release`); with no
-     * keystore at all it stops with [UiOneTapBuild.needsKeystore] instead of building unsigned.
+     * keystore at all it stops with [UiOneTapBuild.needsKeystore] instead of building unsigned. With
+     * [bundle] true it builds an app bundle (`.aab`) for Google Play instead, through the same signing gate.
      */
     suspend fun buildZipToApk(
         archivePath: String,
         chosenRelativePath: String? = null,
         release: Boolean = false,
+        /** Build an app bundle (`.aab`) instead of an APK. */
+        bundle: Boolean = false,
         /** Skip the pre-flight check (the user chose "Build anyway" after it stopped the build). */
+        skipPreflight: Boolean = false,
+    ): UiOneTapBuild =
+        UiOneTapBuild(error = "One-tap build is not supported by this backend")
+
+    /**
+     * One tap, project folder → APK: the same chain as [buildZipToApk] minus the unzip, for a project
+     * that is already a folder on the device (a folder the user picked, or one a Git clone just wrote).
+     * [release] and [bundle] mean the same as in [buildZipToApk].
+     */
+    suspend fun buildProjectFolderToApk(
+        folderPath: String,
+        release: Boolean = false,
+        bundle: Boolean = false,
         skipPreflight: Boolean = false,
     ): UiOneTapBuild =
         UiOneTapBuild(error = "One-tap build is not supported by this backend")

@@ -47,11 +47,15 @@ data class ApkInfo(
  */
 object ApkInspector {
 
-    /** Inspect the APK at [apk]; null when it is not an APK or its manifest cannot be read. */
-    fun inspect(apk: Path): ApkInfo? = runCatching {
+    /**
+     * Inspect the APK at [apk]; null when it is not an APK or its manifest cannot be read.
+     * [manifestEntry] is where the manifest lives inside the zip: `AndroidManifest.xml` for an APK,
+     * `base/manifest/AndroidManifest.xml` for an app bundle (`.aab`).
+     */
+    fun inspect(apk: Path, manifestEntry: String = "AndroidManifest.xml"): ApkInfo? = runCatching {
         val totalBytes = Files.size(apk)
         ZipFile(apk.toFile()).use { zip ->
-            val manifestBytes = zip.getInputStream(zip.getEntry("AndroidManifest.xml") ?: return null)
+            val manifestBytes = zip.getInputStream(zip.getEntry(manifestEntry) ?: return null)
                 .readAllBytes()
             val manifest = parseManifest(manifestBytes) ?: return null
 

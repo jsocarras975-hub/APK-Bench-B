@@ -11,15 +11,36 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.backend.BuildDiagnosticUi
+import dev.ide.ui.backend.IdeBackend
+import dev.ide.ui.backend.UiAgentRole
 import dev.ide.ui.backend.UiSeverity
 import dev.ide.ui.icons.CaIcons
-import dev.ide.ui.theme.Ca
+import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.fix_it_asking
+import dev.ide.ui.generated.resources.fix_it_suggest
+import dev.ide.ui.generated.resources.fix_it_suggestion_title
+import dev.ide.ui.generated.resources.fix_it_unavailable_busy
+import dev.ide.ui.generated.resources.fix_it_unavailable_error
+import dev.ide.ui.generated.resources.fix_it_unavailable_no_answer
+import dev.ide.ui.generated.resources.fix_it_unavailable_signin
+import dev.ide.ui.generated.resources.fix_it_where_else
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * Plain-language build errors, in layman's terms.
@@ -250,7 +271,11 @@ private fun kindFallback(kind: String): PlainBuildExplanation = when (kind.lower
 
 /** The plain-language card: headline + what to try, shown above the raw diagnostics / log. */
 @Composable
-fun PlainErrorCard(explanation: PlainBuildExplanation, modifier: Modifier = Modifier) {
+fun PlainErrorCard(
+    explanation: PlainBuildExplanation,
+    modifier: Modifier = Modifier,
+    fixIt: @Composable (() -> Unit)? = null,
+) {
     Row(
         modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(Ca.radius.md))
@@ -275,6 +300,153 @@ fun PlainErrorCard(explanation: PlainBuildExplanation, modifier: Modifier = Modi
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            fixIt?.invoke()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AI Fix-it (Phase 5)
+// ---------------------------------------------------------------------------
+
+/**
+ * "Suggest a fix" on a plain-error card. It asks the app's existing AI
+ * (Free AI or the user's own configured provider, through [IdeBackend.agent])
+ * for a fix for this one build error and shows the suggestion in plain words
+ * under the card. It never changes any file — suggestion only, Juan applies
+ * it himself. It never starts a new AI session, so the open chat is untouched;
+ * the reply also lands in the AI chat.
+ */
+sealed interface AiFixItState {
+    data object Idle : AiFixItState
+    data object Checking : AiFixItState
+    /** The AI path can't be used — [message] says why, in plain words. */
+    data class Unavailable(val message: String) : AiFixItState
+    data object Asking : AiFixItState
+    data class Suggestion(val text: String) : AiFixItState
+}
+
+@Composable
+fun AiFixItSection(
+    backend: IdeBackend,
+    explanation: PlainBuildExplanation,
+    rawError: String,
+    modifier: Modifier = Modifier,
+) {
+    var state by remember { mutableStateOf<AiFixItState>(AiFixItState.Idle) }
+    var askedAfter by remember { mutableStateOf<Int?>(null) }
+    val chatState by backend.agent.chatState.collectAsState()
+    val scope = rememberCoroutineScope()
+    // Read the plain-words strings here, in composition: stringResource can't
+    // be called from LaunchedEffect or a coroutine.
+    val unavailableError = stringResource(Res.string.fix_it_unavailable_error)
+    val unavailableNoAnswer = stringResource(Res.string.fix_it_unavailable_no_answer)
+    val unavailableSignin = stringResource(Res.string.fix_it_unavailable_signin)
+    val unavailableBusy = stringResource(Res.string.fix_it_unavailable_busy)
+
+    // Watch for the reply to the question this section asked: the first
+    // assistant message that appears after the question was sent.
+    LaunchedEffect(chatState, askedAfter) {
+        val after = askedAfter ?: return@LaunchedEffect
+        val reply = chatState.messages.drop(after)
+            .firstOrNull { it.role == UiAgentRole.ASSISTANT } ?: return@LaunchedEffect
+        if (reply.streaming) return@LaunchedEffect
+        askedAfter = null
+        state = when {
+            reply.isError -> AiFixItState.Unavailable(unavailableError)
+            reply.text.isBlank() -> AiFixItState.Unavailable(unavailableNoAnswer)
+            else -> AiFixItState.Suggestion(reply.text)
+        }
+    }
+
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        when (val current = state) {
+            AiFixItState.Idle, AiFixItState.Checking -> {
+                TextButton(
+                    onClick = {
+                        if (current != AiFixItState.Idle) return@TextButton
+                        scope.launch {
+                            state = AiFixItState.Checking
+                            val freeAi = backend.agent.freeAi.value
+                            val configured = runCatching { backend.agent.config().configured }
+                                .getOrDefault(false)
+                            if (!configured && !(freeAi.signedIn && freeAi.enabled)) {
+                                state = AiFixItState.Unavailable(
+                                    unavailableSignin,
+                                )
+                                return@launch
+                            }
+                            if (backend.agent.chatState.value.busy) {
+                                state = AiFixItState.Unavailable(
+                                    unavailableBusy,
+                                )
+                                return@launch
+                            }
+                            val prompt = buildString {
+                                append("You are helping a beginner fix a failed Android app build ")
+                                append("in APK Bench-B. The build failed with this explanation: \"")
+                                append(explanation.headline)
+                                append(" — ")
+                                append(explanation.tryNext)
+                                append("\". The raw error is: \"")
+                                append(rawError.take(2000))
+                                append("\". Suggest ONE concrete fix in plain words, step by step. ")
+                                append("Do NOT change any files. Do NOT use any tools. Do NOT ask ")
+                                append("me to run anything. Just explain what to change and where. ")
+                                append("Keep it short.")
+                            }
+                            val before = backend.agent.chatState.value.messages.size
+                            backend.agent.send(prompt)
+                            askedAfter = before
+                            state = AiFixItState.Asking
+                            // Watchdog: if no reply arrives, say so instead of
+                            // leaving "Asking…" on screen forever.
+                            delay(60_000)
+                            if (state == AiFixItState.Asking) {
+                                askedAfter = null
+                                state = AiFixItState.Unavailable(
+                                    unavailableNoAnswer,
+                                )
+                            }
+                        }
+                    },
+                    enabled = current == AiFixItState.Idle,
+                ) {
+                    Text(stringResource(Res.string.fix_it_suggest))
+                }
+            }
+            AiFixItState.Asking -> {
+                Text(
+                    stringResource(Res.string.fix_it_asking),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            is AiFixItState.Unavailable -> {
+                Text(
+                    current.message,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            is AiFixItState.Suggestion -> {
+                Text(
+                    stringResource(Res.string.fix_it_suggestion_title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    current.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    stringResource(Res.string.fix_it_where_else),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

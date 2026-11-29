@@ -197,6 +197,21 @@ internal class AndroidFileOps(private val activity: ComponentActivity) {
         }
     }
 
+    /**
+     * The FileProvider `content://` URI for the file at [path], as a string, delivered to [onReady] —
+     * the same URI [shareFile] hands to the share sheet. The QR code for a built APK encodes this link:
+     * it points at the file on this device, and nothing is uploaded anywhere. Off the main thread, like
+     * [shareFile]; nothing is called when the URI can't be made.
+     */
+    fun contentUri(path: String, onReady: (String) -> Unit) {
+        activity.lifecycleScope.launch {
+            val uri = withContext(Dispatchers.IO) {
+                runCatching { FileProvider.getUriForFile(activity, "${activity.packageName}.fileprovider", File(path)) }.getOrNull()
+            }
+            uri?.let { onReady(it.toString()) }
+        }
+    }
+
     /** Copy [src]'s bytes into the user-chosen document [uri] (the "Save As"/export destination). */
     /** Copy [src] into the user-picked [uri]. Blocking I/O: call off the main thread; the caller reports the result. */
     fun exportTo(uri: Uri, src: String): Boolean = runCatching {

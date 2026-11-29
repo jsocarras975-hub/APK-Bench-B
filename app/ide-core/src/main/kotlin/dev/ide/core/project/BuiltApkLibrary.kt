@@ -6,9 +6,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** One APK a one-tap build produced, as the "My APKs" list shows it. */
+/** One APK — or app bundle (`.aab`) — a one-tap build produced, as the "My APKs" list shows it. */
 data class BuiltApkEntry(
-    /** Absolute path of the built APK file. */
+    /** Absolute path of the built APK (or bundle) file. */
     val path: String,
     val projectName: String,
     val versionName: String,
@@ -16,6 +16,8 @@ data class BuiltApkEntry(
     /** The date as the user reads it ("29 Nov 2026"), fixed when the entry was recorded. */
     val dateText: String,
     val sizeBytes: Long,
+    /** True when the file is an app bundle (`.aab`) rather than an APK. */
+    val isBundle: Boolean = false,
 )
 
 /**
@@ -64,11 +66,13 @@ class BuiltApkLibrary(
     private fun encode(e: BuiltApkEntry): String = listOf(
         enc(e.path), enc(e.projectName), enc(e.versionName),
         e.dateEpochMs.toString(), enc(e.dateText), e.sizeBytes.toString(),
+        if (e.isBundle) "1" else "0",
     ).joinToString("|")
 
     private fun decode(line: String): BuiltApkEntry? {
         val parts = line.split("|")
-        if (parts.size != 6) return null
+        // Six fields is the Phase 4 format (APKs only); a seventh carries the bundle flag.
+        if (parts.size != 6 && parts.size != 7) return null
         return BuiltApkEntry(
             path = dec(parts[0]),
             projectName = dec(parts[1]),
@@ -76,6 +80,7 @@ class BuiltApkLibrary(
             dateEpochMs = parts[3].toLongOrNull() ?: return null,
             dateText = dec(parts[4]),
             sizeBytes = parts[5].toLongOrNull() ?: return null,
+            isBundle = parts.getOrNull(6) == "1",
         )
     }
 

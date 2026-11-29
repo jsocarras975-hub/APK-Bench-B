@@ -35,9 +35,11 @@ import dev.ide.ui.components.IconButtonCa
 import dev.ide.ui.dialog.AlertDialog
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.home_cancel
+import dev.ide.ui.generated.resources.my_apks_bundle
 import dev.ide.ui.generated.resources.my_apks_delete
 import dev.ide.ui.generated.resources.my_apks_delete_action
 import dev.ide.ui.generated.resources.my_apks_delete_body
+import dev.ide.ui.generated.resources.my_apks_delete_body_bundle
 import dev.ide.ui.generated.resources.my_apks_delete_title
 import dev.ide.ui.generated.resources.my_apks_empty
 import dev.ide.ui.generated.resources.my_apks_inspect
@@ -46,6 +48,9 @@ import dev.ide.ui.generated.resources.my_apks_reinstall
 import dev.ide.ui.generated.resources.my_apks_share
 import dev.ide.ui.generated.resources.my_apks_subtitle
 import dev.ide.ui.generated.resources.my_apks_title
+import dev.ide.ui.generated.resources.my_apks_qr_code
+import dev.ide.ui.generated.resources.qr_dialog_note
+import dev.ide.ui.generated.resources.qr_dialog_title
 import dev.ide.ui.icons.CaIcons
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -70,6 +75,8 @@ fun MyApksScreen(
     val scope = rememberCoroutineScope()
     var apks by remember { mutableStateOf<List<UiBuiltApk>>(emptyList()) }
     var confirmDelete by remember { mutableStateOf<UiBuiltApk?>(null) }
+    /** The local link the QR dialog shows, or null when it is closed. */
+    var qrText by remember { mutableStateOf<String?>(null) }
 
     fun refresh() {
         scope.launch { apks = backend.projects.builtApks() }
@@ -111,7 +118,8 @@ fun MyApksScreen(
         }
         for (apk in apks) {
             Text(
-                apk.projectName + (apk.versionName.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                apk.projectName + (apk.versionName.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") +
+                    (if (apk.isBundle) " · " + stringResource(Res.string.my_apks_bundle) else ""),
                 style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -120,14 +128,25 @@ fun MyApksScreen(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { fileActions.installApk(apk.path) }) {
-                    Text(stringResource(Res.string.my_apks_reinstall))
-                }
-                OutlinedButton(onClick = { onInspect(apk.path) }) {
-                    Text(stringResource(Res.string.my_apks_inspect))
+                // A bundle can't be installed or inspected like an APK — share it (or its QR code)
+                // for upload to Google Play instead.
+                if (!apk.isBundle) {
+                    Button(onClick = { fileActions.installApk(apk.path) }) {
+                        Text(stringResource(Res.string.my_apks_reinstall))
+                    }
+                    OutlinedButton(onClick = { onInspect(apk.path) }) {
+                        Text(stringResource(Res.string.my_apks_inspect))
+                    }
                 }
                 OutlinedButton(onClick = { fileActions.share(apk.path) }) {
                     Text(stringResource(Res.string.my_apks_share))
+                }
+                if (fileActions.shareUri != null) {
+                    OutlinedButton(onClick = {
+                        fileActions.shareUri?.invoke(apk.path) { uri -> qrText = uri }
+                    }) {
+                        Text(stringResource(Res.string.my_apks_qr_code))
+                    }
                 }
                 TextButton(onClick = { confirmDelete = apk }) {
                     Text(stringResource(Res.string.my_apks_delete), color = MaterialTheme.colorScheme.error)
@@ -137,13 +156,29 @@ fun MyApksScreen(
         }
     }
 
+    qrText?.let { text ->
+        QrCodeDialog(
+            title = stringResource(Res.string.qr_dialog_title),
+            qrText = text,
+            note = stringResource(Res.string.qr_dialog_note),
+            onDismiss = { qrText = null },
+        )
+    }
+
     // Deleting removes the built file from disk, so it asks. The project's name is in the question
     // rather than a generic "this APK", because the wrong one is the mistake worth preventing.
     confirmDelete?.let { target ->
         AlertDialog(
             onDismissRequest = { confirmDelete = null },
             title = { Text(stringResource(Res.string.my_apks_delete_title, target.projectName)) },
-            text = { Text(stringResource(Res.string.my_apks_delete_body)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (target.isBundle) Res.string.my_apks_delete_body_bundle
+                        else Res.string.my_apks_delete_body,
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

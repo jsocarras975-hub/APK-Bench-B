@@ -68,6 +68,16 @@ interface FileActions {
     fun share(path: String)
 
     /**
+     * The shareable link for the file at [path], or null when this host has none — Android's FileProvider
+     * `content://` URI for the file, for example. The QR code for a built APK encodes this link: it
+     * points at the file on this device, and nothing is uploaded anywhere. Default null (the QR
+     * affordance is hidden when there is no link).
+     */
+    var shareUri: ((path: String, onReady: (String) -> Unit) -> Unit)?
+        get() = null
+        set(value) {}
+
+    /**
      * Open [url] in the platform browser (Android `Intent.ACTION_VIEW` / desktop `Desktop.browse`).
      * Used by the Beta notice's "Submit suggestions" action. Defaults to a no-op so hosts that don't
      * support external links degrade gracefully (the affordance is hidden when [canOpenUrl] is false).

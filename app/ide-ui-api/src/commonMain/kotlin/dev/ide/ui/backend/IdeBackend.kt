@@ -232,6 +232,8 @@ data class UiOneTapBuild(
     val needsKeystore: Boolean = false,
     /** What the pre-flight check of the extracted project found (blocking problems, warnings, notes). */
     val preflight: List<UiPreflightIssue> = emptyList(),
+    /** True when the started task builds an app bundle (`.aab`) instead of an APK. */
+    val isBundle: Boolean = false,
 )
 
 /** One finding from the pre-flight check of an extracted project, in plain words. */
@@ -243,13 +245,15 @@ data class UiPreflightIssue(
 
 /** One APK a one-tap build produced, as the "My APKs" list shows it. */
 data class UiBuiltApk(
-    /** Absolute path of the built APK file. */
+    /** Absolute path of the built APK (or bundle) file. */
     val path: String,
     val projectName: String,
     val versionName: String,
     /** The build date as the user reads it ("29 Nov 2026"). */
     val dateText: String,
     val sizeBytes: Long,
+    /** True when the file is an app bundle (`.aab`) rather than an APK. */
+    val isBundle: Boolean = false,
 )
 
 /** One permission an APK asks for, with a one-line plain-English explanation. */

@@ -141,6 +141,13 @@
     <string name="vcs_clone_url">Repository URL</string>
     <string name="vcs_clone_folder">Folder name</string>
     <string name="vcs_clone_action">Clone</string>
+    <string name="vcs_clone_done">Cloned %1$s.</string>
+    <string name="vcs_clone_build">Build an APK from this project</string>
+    <string name="vcs_clone_open">Open project</string>
+    <string name="vcs_clone_building">Building the APK…</string>
+    <string name="vcs_clone_build_saved">Built — the APK is saved in My APKs.</string>
+    <string name="vcs_clone_build_done">Built, but no APK was found in the build output.</string>
+    <string name="vcs_clone_build_failed">The build failed — open the project to see the error.</string>
     <string name="vcs_clone_yours">Your repositories</string>
     <string name="vcs_clone_search">Search repositories</string>
     <string name="vcs_clone_sign_in">Sign in to browse your repositories and clone private ones. This is separate from the Projects Store sign-in.</string>

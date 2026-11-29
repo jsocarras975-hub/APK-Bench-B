@@ -265,6 +265,8 @@ open class MainActivity : ComponentActivity() {
 
                     override val canShare: Boolean = true
                     override fun share(path: String) = fileOps.shareFile(path)
+                    override var shareUri: ((path: String, onReady: (String) -> Unit) -> Unit)? =
+                        { path, onReady -> fileOps.contentUri(path, onReady) }
 
                     override val canExport: Boolean = true
                     override fun exportFile(path: String) {

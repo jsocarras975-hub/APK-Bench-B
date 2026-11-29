@@ -47,6 +47,8 @@ import dev.ide.ui.generated.resources.one_tap_build_failed
 import dev.ide.ui.generated.resources.one_tap_build_stopped
 import dev.ide.ui.generated.resources.one_tap_build_subtitle
 import dev.ide.ui.generated.resources.one_tap_build_title
+import dev.ide.ui.generated.resources.one_tap_bundle_hint
+import dev.ide.ui.generated.resources.one_tap_bundle_note
 import dev.ide.ui.generated.resources.one_tap_built_no_install
 import dev.ide.ui.generated.resources.one_tap_done
 import dev.ide.ui.generated.resources.one_tap_hide_log
@@ -56,23 +58,31 @@ import dev.ide.ui.generated.resources.one_tap_no_picker
 import dev.ide.ui.generated.resources.one_tap_notes_intro
 import dev.ide.ui.generated.resources.one_tap_notes_title
 import dev.ide.ui.generated.resources.one_tap_open_project
+import dev.ide.ui.generated.resources.one_tap_pick_bundle
+import dev.ide.ui.generated.resources.one_tap_pick_debug
+import dev.ide.ui.generated.resources.one_tap_pick_folder
+import dev.ide.ui.generated.resources.one_tap_pick_release
 import dev.ide.ui.generated.resources.one_tap_pick_zip
+import dev.ide.ui.generated.resources.one_tap_qr_code
+import dev.ide.ui.generated.resources.one_tap_share
 import dev.ide.ui.generated.resources.one_tap_show_log
 import dev.ide.ui.generated.resources.one_tap_step_build
 import dev.ide.ui.generated.resources.one_tap_step_import
 import dev.ide.ui.generated.resources.one_tap_step_install
 import dev.ide.ui.generated.resources.one_tap_step_unzip
 import dev.ide.ui.generated.resources.one_tap_stop_build
-import dev.ide.ui.generated.resources.one_tap_pick_release
 import dev.ide.ui.generated.resources.one_tap_release_hint
 import dev.ide.ui.generated.resources.one_tap_create_keystore
 import dev.ide.ui.generated.resources.one_tap_keystore_hint
+import dev.ide.ui.generated.resources.one_tap_folder_chosen
 import dev.ide.ui.generated.resources.my_apks_view
 import dev.ide.ui.generated.resources.one_tap_try_again
 import dev.ide.ui.generated.resources.preflight_build_anyway
 import dev.ide.ui.generated.resources.preflight_cached_note
 import dev.ide.ui.generated.resources.preflight_saved_library
 import dev.ide.ui.generated.resources.preflight_title
+import dev.ide.ui.generated.resources.qr_dialog_note
+import dev.ide.ui.generated.resources.qr_dialog_title
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.icons.CaSymbols
 import kotlinx.coroutines.launch
@@ -112,6 +122,10 @@ fun OneTapBuildScreen(
     var pickedPath by remember { mutableStateOf<String?>(null) }
     /** Whether the run in progress (or the last one) is a signed release build rather than a debug run. */
     var releaseBuild by remember { mutableStateOf(false) }
+    /** Whether the run in progress (or the last one) builds an app bundle (`.aab`) instead of an APK. */
+    var bundleBuild by remember { mutableStateOf(false) }
+    /** Whether the run in progress (or the last one) started from a folder rather than a zip. */
+    var folderBuild by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<UiOneTapBuild?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var noPicker by remember { mutableStateOf(false) }
@@ -126,6 +140,12 @@ fun OneTapBuildScreen(
     var savedToLibrary by remember { mutableStateOf(false) }
     /** The task id whose APKs were already recorded, so a re-render never records twice. */
     var recordedTask by remember { mutableStateOf("") }
+    /** The built APK (or bundle) file of the finished build, for Share / QR code. */
+    var builtApkPath by remember { mutableStateOf<String?>(null) }
+    /** The local link the QR dialog shows, or null when it is closed. */
+    var qrText by remember { mutableStateOf<String?>(null) }
+    /** A project folder picked to build (null = none picked yet). */
+    var pickedFolderPath by remember { mutableStateOf<String?>(null) }
 
     // The build runs asynchronously once started; its end arrives here through the build state.
     LaunchedEffect(build.status, phase) {
@@ -140,9 +160,12 @@ fun OneTapBuildScreen(
                     if (taskId.isNotEmpty() && recordedTask != taskId && rootPath.isNotEmpty()) {
                         recordedTask = taskId
                         scope.launch {
-                            savedToLibrary = backend.projects.recordBuiltApks(
+                            val recorded = backend.projects.recordBuiltApks(
                                 rootPath, result?.projectName ?: "",
-                            ).isNotEmpty()
+                            )
+                            savedToLibrary = recorded.isNotEmpty()
+                            // Newest first: the first entry is this build's output.
+                            builtApkPath = recorded.firstOrNull()?.path
                         }
                     }
                 }
@@ -159,19 +182,30 @@ fun OneTapBuildScreen(
         archivePath: String,
         chosenRelativePath: String? = null,
         release: Boolean = false,
+        bundle: Boolean = false,
         skipPreflight: Boolean = false,
     ) {
         pickedPath = archivePath
         releaseBuild = release
+        bundleBuild = bundle
+        folderBuild = false
         errorText = null
         noPicker = false
         preflightIssues = emptyList()
         preflightBlocked = false
         savedToLibrary = false
+        builtApkPath = null
+        qrText = null
         pickedRelativePath = chosenRelativePath
         phase = OneTapPhase.Working
         scope.launch {
-            val r = backend.projects.buildZipToApk(archivePath, chosenRelativePath, release, skipPreflight)
+            val r = backend.projects.buildZipToApk(
+                archivePath = archivePath,
+                chosenRelativePath = chosenRelativePath,
+                release = release,
+                bundle = bundle,
+                skipPreflight = skipPreflight,
+            )
             result = r
             preflightIssues = r.preflight
             when {
@@ -192,7 +226,51 @@ fun OneTapBuildScreen(
         }
     }
 
-    fun pickZip(release: Boolean = false) {
+    /** Build a project folder (picked on the device, or written by a Git clone) — same chain, no unzip. */
+    fun startFolderBuild(
+        folderPath: String,
+        release: Boolean = false,
+        bundle: Boolean = false,
+        skipPreflight: Boolean = false,
+    ) {
+        pickedPath = folderPath
+        releaseBuild = release
+        bundleBuild = bundle
+        folderBuild = true
+        errorText = null
+        noPicker = false
+        preflightIssues = emptyList()
+        preflightBlocked = false
+        savedToLibrary = false
+        builtApkPath = null
+        qrText = null
+        pickedFolderPath = null
+        phase = OneTapPhase.Working
+        scope.launch {
+            val r = backend.projects.buildProjectFolderToApk(
+                folderPath = folderPath,
+                release = release,
+                bundle = bundle,
+                skipPreflight = skipPreflight,
+            )
+            result = r
+            preflightIssues = r.preflight
+            when {
+                r.error != null -> {
+                    errorText = r.error
+                    preflightBlocked = r.preflight.any { it.blocking }
+                    phase = OneTapPhase.Failed
+                }
+                r.taskId.isEmpty() -> {
+                    errorText = "The build did not start."
+                    phase = OneTapPhase.Failed
+                }
+                else -> phase = OneTapPhase.Building
+            }
+        }
+    }
+
+    fun pickZip(release: Boolean = false, bundle: Boolean = false) {
         if (!fileActions.canPickFile) {
             noPicker = true
             phase = OneTapPhase.Failed
@@ -200,14 +278,35 @@ fun OneTapBuildScreen(
         }
         fileActions.pickFile(listOf("zip")) { path ->
             if (path.isNullOrBlank()) return@pickFile
-            startBuild(path, release = release)
+            startBuild(path, release = release, bundle = bundle)
         }
+    }
+
+    /** Pick a project folder on the device, then offer the debug / release / bundle choice for it. */
+    fun pickFolder() {
+        if (!fileActions.canPickDirectory) {
+            noPicker = true
+            phase = OneTapPhase.Failed
+            return
+        }
+        fileActions.pickDirectory { path ->
+            if (path.isNullOrBlank()) return@pickDirectory
+            pickedFolderPath = path
+        }
+    }
+
+    /** Show the QR code for the built file: the local link only works on this phone. */
+    fun showQrFor(path: String) {
+        val shareUri = fileActions.shareUri ?: return
+        shareUri(path) { uri -> qrText = uri }
     }
 
     fun reset() {
         phase = OneTapPhase.Idle
         pickedPath = null
         releaseBuild = false
+        bundleBuild = false
+        folderBuild = false
         result = null
         errorText = null
         noPicker = false
@@ -217,6 +316,9 @@ fun OneTapBuildScreen(
         pickedRelativePath = null
         savedToLibrary = false
         recordedTask = ""
+        builtApkPath = null
+        qrText = null
+        pickedFolderPath = null
     }
 
     Column(
@@ -252,6 +354,32 @@ fun OneTapBuildScreen(
                 stringResource(Res.string.one_tap_release_hint),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
             )
+            OutlinedButton(onClick = { pickZip(bundle = true) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(Res.string.one_tap_pick_bundle))
+            }
+            Text(
+                stringResource(Res.string.one_tap_bundle_hint),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+            )
+            OutlinedButton(onClick = { pickFolder() }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(Res.string.one_tap_pick_folder))
+            }
+            // A folder was picked: offer the same three builds for it (debug, release, bundle).
+            pickedFolderPath?.let { folder ->
+                Text(
+                    stringResource(Res.string.one_tap_folder_chosen, folder.substringAfterLast('/')),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                )
+                Button(onClick = { startFolderBuild(folder) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.one_tap_pick_debug))
+                }
+                OutlinedButton(onClick = { startFolderBuild(folder, release = true) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.one_tap_pick_release))
+                }
+                OutlinedButton(onClick = { startFolderBuild(folder, bundle = true) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(Res.string.one_tap_pick_bundle))
+                }
+            }
             pickedPath?.let {
                 Text(
                     it.substringAfterLast('/'),
@@ -329,6 +457,7 @@ fun OneTapBuildScreen(
             val r = result
             Text(
                 when {
+                    r?.isBundle == true -> stringResource(Res.string.one_tap_bundle_note)
                     installed -> stringResource(Res.string.one_tap_installed)
                     r?.installsApp == true -> stringResource(Res.string.one_tap_install_prompt)
                     else -> stringResource(Res.string.one_tap_built_no_install)
@@ -355,6 +484,27 @@ fun OneTapBuildScreen(
                 }
                 OutlinedButton(onClick = onBack) { Text(stringResource(Res.string.one_tap_done)) }
             }
+            // Share the built file, or show its QR code — both stay on this device, nothing is uploaded.
+            builtApkPath?.let { path ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedButton(onClick = { fileActions.share(path) }) {
+                        Text(stringResource(Res.string.one_tap_share))
+                    }
+                    if (fileActions.shareUri != null) {
+                        OutlinedButton(onClick = { showQrFor(path) }) {
+                            Text(stringResource(Res.string.one_tap_qr_code))
+                        }
+                    }
+                }
+            }
+            qrText?.let { text ->
+                QrCodeDialog(
+                    title = stringResource(Res.string.qr_dialog_title),
+                    qrText = text,
+                    note = stringResource(Res.string.qr_dialog_note),
+                    onDismiss = { qrText = null },
+                )
+            }
         }
 
         if (phase == OneTapPhase.Failed) {
@@ -371,7 +521,13 @@ fun OneTapBuildScreen(
             // Plain-language headline for a build that actually started, above the raw diagnostics/log.
             // A failure before the build starts (bad zip, no project) already says so plainly in errorText.
             if (started) {
-                PlainErrorCard(explainBuildFailure(build.diagnostics, build.log.map { it.message }))
+                val explanation = explainBuildFailure(build.diagnostics, build.log.map { it.message })
+                val rawError = build.diagnostics.firstOrNull { it.severity == UiSeverity.Error }?.message
+                    ?: build.log.firstOrNull { it.message.contains("error", ignoreCase = true) }?.message
+                    ?: ""
+                PlainErrorCard(explanation) {
+                    AiFixItSection(backend, explanation, rawError)
+                }
             }
             errorText?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -406,7 +562,10 @@ fun OneTapBuildScreen(
                 if (preflightBlocked) {
                     // The pre-flight check stopped the build: try it anyway, without the check.
                     Button(onClick = {
-                        pickedPath?.let { startBuild(it, pickedRelativePath, releaseBuild, skipPreflight = true) }
+                        pickedPath?.let {
+                            if (folderBuild) startFolderBuild(it, releaseBuild, bundleBuild, skipPreflight = true)
+                            else startBuild(it, pickedRelativePath, releaseBuild, bundleBuild, skipPreflight = true)
+                        }
                     }) { Text(stringResource(Res.string.preflight_build_anyway)) }
                 }
                 if (result?.needsKeystore == true) {
@@ -432,7 +591,7 @@ fun OneTapBuildScreen(
         onPick = { chosen ->
             val archive = pickedPath ?: return@ArchiveProjectDialog
             result = null
-            startBuild(archive, chosen.relativePath, releaseBuild)
+            startBuild(archive, chosen.relativePath, releaseBuild, bundleBuild)
         },
         onDismiss = {
             result = null

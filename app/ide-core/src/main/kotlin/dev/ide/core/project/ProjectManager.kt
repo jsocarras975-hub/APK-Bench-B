@@ -147,6 +147,8 @@ data class ZipBuildStart(
     val taskLabel: String = "",
     /** True when the started task installs the app on this device once built (an `androidRun:` task). */
     val installsApp: Boolean = false,
+    /** True when the started task builds an app bundle (`.aab`) instead of an APK. */
+    val isBundle: Boolean = false,
     /** What the importer could not fully read from the build scripts (skipped plugins, unmodelled blocks). */
     val notes: List<String> = emptyList(),
     val choices: List<ProjectArchives.Found> = emptyList(),
@@ -653,6 +655,10 @@ class ProjectManager private constructor(
      * caller routes to the keystore create screen, and the release is built on the next run, once a key
      * exists. A project with no release variant answers with an error instead of silently building debug.
      *
+     * With [bundle] true the chain builds an app bundle instead (`bundle:<module>:release`, a `.aab` for
+     * Google Play): the same release signing gate applies, and the bundle is recorded in the built-APK
+     * library like an APK. A bundle can't be installed directly — the caller says so in plain words.
+     *
      * The project IS opened as an engine (import swaps it in, as the picker import does); only the editor
      * screen stays closed. That is also why this works for a project never opened in the editor: the build
      * runs against the opened engine through the same runner the Run screen uses, in-process or the `:build`
@@ -663,6 +669,7 @@ class ProjectManager private constructor(
         archivePath: String,
         chosenRelativePath: String? = null,
         release: Boolean = false,
+        bundle: Boolean = false,
         skipPreflight: Boolean = false,
     ): ZipBuildStart {
         val contents = runCatching { extractProjectArchive(archivePath) }.getOrElse { e ->
@@ -691,47 +698,111 @@ class ProjectManager private constructor(
         }
         val services = importProjectFolder(chosen.path)
             ?: return ZipBuildStart(error = "That folder isn't a CodeAssist or Gradle project.")
+        return startBuildAfterImport(services, preflight, release, bundle)
+    }
+
+    /**
+     * One tap, project folder → APK: the same chain as [buildZipToApk] minus the unzip, for a project
+     * that is already a folder on the device — a folder the user picked, or one a Git clone just wrote.
+     * The folder is imported exactly as a zip's project is (copied into the projects folder, or opened
+     * in place when it already lives there), so the build runs on the imported copy while the original
+     * folder — a clone, say — stays as it was. [release] and [bundle] mean the same as in
+     * [buildZipToApk].
+     */
+    fun buildFolderToApk(
+        folderPath: String,
+        release: Boolean = false,
+        bundle: Boolean = false,
+        skipPreflight: Boolean = false,
+    ): ZipBuildStart {
+        val folder = Paths.get(folderPath)
+        if (!Files.isDirectory(folder)) return ZipBuildStart(error = "That folder doesn't exist any more.")
+        val preflight = runCatching { PreflightCheck.preflightProject(folder) }.getOrDefault(emptyList())
+        if (!skipPreflight && preflight.any { it.blocking }) {
+            return ZipBuildStart(
+                projectName = folder.fileName?.toString() ?: "project",
+                projectRootPath = folder.toString(),
+                preflight = preflight,
+                error = "This project can't build yet — check the list below.",
+            )
+        }
+        val services = importProjectFolder(folder)
+            ?: return ZipBuildStart(error = "That folder isn't a CodeAssist or Gradle project.")
+        return startBuildAfterImport(services, preflight, release, bundle)
+    }
+
+    /**
+     * The shared second half of the one-tap chain: pick the build task, apply the release signing gate,
+     * and start the build. [services] is the imported project, already opened as an engine.
+     */
+    private fun startBuildAfterImport(
+        services: IdeServices,
+        preflight: List<PreflightIssue>,
+        release: Boolean,
+        bundle: Boolean,
+    ): ZipBuildStart {
         val notes = runCatching { services.compatibilityNotes() }.getOrDefault(emptyList())
         val tasks = runCatching { services.build.runTasks() }.getOrDefault(emptyList())
         // The default Run would take the first task of any kind — a console module's `run:` before an
         // Android app's — so pick the Android task explicitly: install + launch first, then assemble.
         // A release build instead assembles the release variant: on a phone the Run list hides plain
         // assemble tasks (Run covers them), so a release assemble may not be listed even though the
-        // pipeline runs it fine — then build the id directly from the first android-app module.
-        val task = if (release) {
-            tasks.firstOrNull {
-                it.id.startsWith("assemble:") && it.id.substringAfterLast(':').endsWith("release", ignoreCase = true)
-            } ?: runCatching { services.signing.signableModules() }.getOrNull()?.firstOrNull()
-                ?.let { moduleName ->
-                    RunTaskOption("assemble:$moduleName:release", "assembleRelease · $moduleName", "android")
-                }
-                ?: return ZipBuildStart(
-                    projectName = services.projectDisplayName(),
-                    projectRootPath = services.workspaceRoot.toString(),
-                    notes = notes,
-                    error = "This project has no release build — it only has a debug build.",
-                    preflight = preflight,
-                    engine = services,
-                )
-        } else {
-            tasks.firstOrNull { it.id.startsWith("androidRun:") }
-                ?: tasks.firstOrNull { it.id.startsWith("assemble:") }
-                ?: tasks.firstOrNull { it.id.startsWith("build:") }
-                ?: return ZipBuildStart(
-                    projectName = services.projectDisplayName(),
-                    projectRootPath = services.workspaceRoot.toString(),
-                    notes = notes,
-                    error = "Imported, but nothing in this project can be built into an app.",
-                    preflight = preflight,
-                    engine = services,
-                )
+        // pipeline runs it fine — then build the id directly from the first android-app module. A
+        // bundle does the same with the `bundle:` task, which produces the signed `.aab`.
+        val task = when {
+            bundle -> {
+                tasks.firstOrNull {
+                    it.id.startsWith("bundle:") && it.id.substringAfterLast(':').endsWith("release", ignoreCase = true)
+                } ?: runCatching { services.signing.signableModules() }.getOrNull()?.firstOrNull()
+                    ?.let { moduleName ->
+                        RunTaskOption("bundle:$moduleName:release", "bundleRelease · $moduleName", "android")
+                    }
+                    ?: return ZipBuildStart(
+                        projectName = services.projectDisplayName(),
+                        projectRootPath = services.workspaceRoot.toString(),
+                        notes = notes,
+                        error = "This project has no release build — it only has a debug build.",
+                        preflight = preflight,
+                        engine = services,
+                    )
+            }
+            release -> {
+                tasks.firstOrNull {
+                    it.id.startsWith("assemble:") && it.id.substringAfterLast(':').endsWith("release", ignoreCase = true)
+                } ?: runCatching { services.signing.signableModules() }.getOrNull()?.firstOrNull()
+                    ?.let { moduleName ->
+                        RunTaskOption("assemble:$moduleName:release", "assembleRelease · $moduleName", "android")
+                    }
+                    ?: return ZipBuildStart(
+                        projectName = services.projectDisplayName(),
+                        projectRootPath = services.workspaceRoot.toString(),
+                        notes = notes,
+                        error = "This project has no release build — it only has a debug build.",
+                        preflight = preflight,
+                        engine = services,
+                    )
+            }
+            else -> {
+                tasks.firstOrNull { it.id.startsWith("androidRun:") }
+                    ?: tasks.firstOrNull { it.id.startsWith("assemble:") }
+                    ?: tasks.firstOrNull { it.id.startsWith("build:") }
+                    ?: return ZipBuildStart(
+                        projectName = services.projectDisplayName(),
+                        projectRootPath = services.workspaceRoot.toString(),
+                        notes = notes,
+                        error = "Imported, but nothing in this project can be built into an app.",
+                        preflight = preflight,
+                        engine = services,
+                    )
+            }
         }
         // Release signing, before anything starts building: the first registered keystore signs the
         // release build type of every android-app module that has none assigned yet (an existing
         // assignment is never overwritten). With no keystore at all the chain stops here — the caller
-        // routes to the keystore create screen instead of building an unsigned release.
+        // routes to the keystore create screen instead of building an unsigned release. A bundle goes
+        // through the same gate: it is a signed release artifact too.
         val allNotes = notes.toMutableList()
-        if (release) {
+        if (release || bundle) {
             val keystores = runCatching { services.signing.keystores() }.getOrDefault(emptyList())
             if (keystores.isEmpty()) {
                 return ZipBuildStart(
@@ -739,7 +810,8 @@ class ProjectManager private constructor(
                     projectRootPath = services.workspaceRoot.toString(),
                     notes = notes,
                     needsKeystore = true,
-                    error = "A release APK needs a signing key, and there isn't one yet.",
+                    error = if (bundle) "A release bundle needs a signing key, and there isn't one yet."
+                    else "A release APK needs a signing key, and there isn't one yet.",
                     preflight = preflight,
                     engine = services,
                 )
@@ -775,6 +847,7 @@ class ProjectManager private constructor(
             taskId = task.id,
             taskLabel = task.label,
             installsApp = task.id.startsWith("androidRun:"),
+            isBundle = bundle,
             notes = allNotes,
             preflight = preflight,
             engine = services,
@@ -787,35 +860,42 @@ class ProjectManager private constructor(
     private val builtApkLibrary by lazy { BuiltApkLibrary(::preference, ::setPreference) }
 
     /**
-     * The APK files a build wrote under [projectRoot] (`build/outputs/apk/`), newest first. A project
-     * whose build wrote nothing answers empty — the caller then says nothing was recorded, rather than
-     * guessing at a path.
+     * The APKs — and app bundles (`.aab`) — a build wrote under [projectRoot] (`build/outputs/apk/`
+     * or `build/outputs/bundle/`), newest first. A project whose build wrote nothing answers empty —
+     * the caller then says nothing was recorded, rather than guessing at a path.
      */
     fun findBuiltApks(projectRoot: Path): List<Path> {
         if (!Files.isDirectory(projectRoot)) return emptyList()
         return runCatching {
             Files.walk(projectRoot).use { stream ->
-                stream.filter { Files.isRegularFile(it) && isBuiltApkPath(it) }.toList()
+                stream.filter { Files.isRegularFile(it) && isBuiltArtifactPath(it) }.toList()
             }.sortedByDescending { runCatching { Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) }
         }.getOrDefault(emptyList())
     }
 
-    private fun isBuiltApkPath(path: Path): Boolean {
+    private fun isBuiltArtifactPath(path: Path): Boolean {
         val p = path.toString().replace('\\', '/')
-        return p.endsWith(".apk", ignoreCase = true) && "/build/outputs/apk/" in p
+        return p.endsWith(".apk", ignoreCase = true) && "/build/outputs/apk/" in p ||
+            p.endsWith(".aab", ignoreCase = true) && "/build/outputs/bundle/" in p
     }
 
     /**
-     * Record every APK the last build of the project at [projectRootPath] wrote, with the version the
-     * APK itself reports, and return the whole list (newest first). Called once when a one-tap build
-     * succeeds; recording twice keeps one entry per path.
+     * Record every APK — and every app bundle — the last build of the project at [projectRootPath]
+     * wrote, with the version the file itself reports, and return the whole list (newest first).
+     * Called once when a one-tap build succeeds; recording twice keeps one entry per path.
      */
     fun recordBuiltApks(projectRootPath: String, projectName: String): List<BuiltApkEntry> {
         val root = Paths.get(projectRootPath)
         val now = System.currentTimeMillis()
         var recorded = builtApkLibrary.list()
         for (apk in findBuiltApks(root)) {
-            val info = runCatching { ApkInspector.inspect(apk) }.getOrNull()
+            // A bundle keeps its manifest at base/manifest/AndroidManifest.xml, not at the zip root.
+            val manifestEntry = if (apk.toString().endsWith(".aab", ignoreCase = true)) {
+                "base/manifest/AndroidManifest.xml"
+            } else {
+                "AndroidManifest.xml"
+            }
+            val info = runCatching { ApkInspector.inspect(apk, manifestEntry = manifestEntry) }.getOrNull()
             recorded = builtApkLibrary.record(
                 BuiltApkEntry(
                     path = apk.toString(),
@@ -824,6 +904,7 @@ class ProjectManager private constructor(
                     dateEpochMs = now,
                     dateText = BuiltApkLibrary.dateText(now),
                     sizeBytes = runCatching { Files.size(apk) }.getOrDefault(0L),
+                    isBundle = apk.toString().endsWith(".aab", ignoreCase = true),
                 ),
             )
         }
