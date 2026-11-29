@@ -1,3 +1,4 @@
+
 package dev.ide.lang.kotlin.compile
 
 import dev.ide.build.KotlinCompilerPlugin
@@ -8,4 +9,8 @@ import dev.ide.build.KotlinCompilerPlugin
  * contracts, so a plugin can contribute one without depending on this module.
  */
 val BUILTIN_KOTLIN_COMPILER_PLUGINS: List<KotlinCompilerPlugin> =
-    listOf(ComposeCompilerPlugin, SerializationCompilerPlugin, ParcelizeCompilerPlugin)
+    listOf(
+        ComposeCompilerPlugin, SerializationCompilerPlugin, ParcelizeCompilerPlugin,
+        AllOpenCompilerPlugin, NoArgCompilerPlugin, LombokCompilerPlugin,
+    )
+

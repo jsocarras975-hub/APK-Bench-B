@@ -1,3 +1,4 @@
+
 package dev.ide.lang.kotlin.resolve
 
 import dev.ide.kotlin.syntax.psi.KtCallableDeclaration
@@ -241,6 +242,12 @@ internal fun KotlinResolver.isFinalMember(m: KotlinSymbol): Boolean {
     if (psi.hasModifier(KtTokens.FINAL_KEYWORD)) return true
     if (psi.hasModifier(KtTokens.OPEN_KEYWORD) || psi.hasModifier(KtTokens.ABSTRACT_KEYWORD) || psi.hasModifier(KtTokens.OVERRIDE_KEYWORD)) return false
     val owner = (psi as dev.ide.kotlin.syntax.psi.KtElement).getStrictParentOfType<KtClassOrObject>() ?: return false
+    // The kotlin-allopen compiler plugin opens a JPA-annotated class AND its members at build time, so a
+    // member of an `@Entity`/`@Embeddable`/`@MappedSuperclass` class is NOT final in the editor either —
+    // otherwise every override of an entity member is flagged "is final and cannot be overridden". Matched
+    // by short name, like isParcelizeAnnotated below: the parse-only model can't always resolve the FQN, and
+    // the jakarta/javax spellings share the short name.
+    if (owner.annotationEntries.any { it.shortName?.asString() in JPA_ALL_OPEN_ANNOTATIONS }) return false
     return !(owner is dev.ide.kotlin.syntax.psi.KtClass && owner.isInterface())
 }
 
@@ -323,6 +330,12 @@ private fun KotlinResolver.delegatedSupertypeMembers(cls: KtClassOrObject): List
 
 /** The Parcelable abstract methods the kotlin-parcelize compiler plugin generates for a `@Parcelize` class. */
 private val PARCELIZE_GENERATED_MEMBERS = setOf("writeToParcel", "describeContents")
+
+/** The JPA annotations the kotlin-allopen / kotlin-no-arg compiler plugins are configured with (see
+ *  AllOpenCompilerPlugin / NoArgCompilerPlugin): a class carrying one is open at build time, so the
+ *  editor must not treat it — or its members — as final. Short names: the jakarta/javax spellings share
+ *  them, and the parse-only model can't always resolve the FQN. */
+private val JPA_ALL_OPEN_ANNOTATIONS = setOf("Entity", "Embeddable", "MappedSuperclass")
 
 /** True if [this] carries `@Parcelize` (matched by short name, so both `kotlinx.parcelize.Parcelize` and the
  *  legacy `kotlinx.android.parcel.Parcelize` count — the parse-only model can't always resolve the FQN). */
@@ -570,3 +583,4 @@ internal fun KotlinResolver.ownMemberKeys(cls: KtClassOrObject): Set<String> {
 private val KOTLIN_TO_JVM_PROPERTY = mapOf(
     "size" to "size", "length" to "length", "entries" to "entrySet", "keys" to "keySet", "values" to "values",
 )
+

@@ -1,3 +1,4 @@
+
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // lang-kotlin — the Kotlin LanguageBackend: editor-time code intelligence (member completion, name/type
@@ -98,6 +99,15 @@ kotlin {
             // compiles a `@Parcelize class : Parcelable` against it (with the bundled plugin) and asserts the generated
             // Parcelable impl. Self-gates when it (or android.jar) isn't resolvable, so a stripped CI classpath skips.
             implementation("org.jetbrains.kotlin:kotlin-parcelize-runtime:2.4.0")
+            // Real Jakarta Persistence API (the `@Entity`/`@Embeddable`/`@MappedSuperclass` annotations) on the test
+            // classpath: KotlinJpaBuildTest compiles a JPA `@Entity` against it (with the bundled all-open + no-arg
+            // plugins) and asserts the class is opened and gains a no-arg constructor. Self-gates when it isn't
+            // resolvable, so a stripped CI classpath skips.
+            implementation("jakarta.persistence:jakarta.persistence-api:3.1.0")
+            // Real Lombok (the `@Getter`/`@Setter`/… annotations) on the test classpath: KotlinLombokBuildTest compiles
+            // Kotlin code calling a Lombok-generated getter on a Java class (with the bundled Lombok plugin) and
+            // asserts it resolves. Self-gates when it isn't resolvable, so a stripped CI classpath skips.
+            implementation("org.projectlombok:lombok:1.18.48")
         }
 
         // Declared by hand: `kotlin.mpp.applyDefaultHierarchyTemplate=false` (see gradle.properties).
@@ -149,6 +159,24 @@ dependencies { bundledSerializationPlugin(libs.kotlin.serialization.compiler.plu
 val bundledParcelizePlugin: Configuration by configurations.creating { isTransitive = false }
 dependencies { bundledParcelizePlugin(libs.kotlin.parcelize.compiler.plugin.ide) }
 
+// Bundle the all-open compiler-plugin JAR (`/kotlin-allopen-compiler-plugin.jar`) the same way: a module
+// carrying JPA annotations is compiled with it so `@Entity` classes are `open`. `AllOpenCompilerPlugin`
+// extracts it. `-for-ide` for the same unshaded-compiler reason as the plugins above.
+val bundledAllOpenPlugin: Configuration by configurations.creating { isTransitive = false }
+dependencies { bundledAllOpenPlugin(libs.kotlin.allopen.compiler.plugin.ide) }
+
+// Bundle the no-arg compiler-plugin JAR (`/kotlin-noarg-compiler-plugin.jar`) the same way: a module carrying
+// JPA annotations is compiled with it so `@Entity` classes gain a generated zero-argument constructor.
+// `NoArgCompilerPlugin` extracts it. `-for-ide` for the same unshaded-compiler reason as the plugins above.
+val bundledNoArgPlugin: Configuration by configurations.creating { isTransitive = false }
+dependencies { bundledNoArgPlugin(libs.kotlin.noarg.compiler.plugin.ide) }
+
+// Bundle the Lombok compiler-plugin JAR (`/kotlin-lombok-compiler-plugin.jar`) the same way: a module whose
+// classpath carries Lombok is compiled with it so Kotlin code sees Lombok-generated Java accessors.
+// `LombokCompilerPlugin` extracts it. `-for-ide` for the same unshaded-compiler reason as the plugins above.
+val bundledLombokPlugin: Configuration by configurations.creating { isTransitive = false }
+dependencies { bundledLombokPlugin(libs.kotlin.lombok.compiler.plugin.ide) }
+
 // Real androidx compose-foundation classes (LazyListScope + the `items` overloads + LazyColumn) for the
 // reproduction/regression test of the unimported-extension-overload gap (`items(list) { }` inside `LazyColumn`,
 // which the compiler rejects but the editor accepted). Extracted from the AAR, NON-transitive (only foundation's
@@ -173,6 +201,9 @@ tasks.named<ProcessResources>("jvmProcessResources") {
     from(bundledComposePlugin) { rename { "kotlin-compose-compiler-plugin.jar" } }
     from(bundledSerializationPlugin) { rename { "kotlin-serialization-compiler-plugin.jar" } }
     from(bundledParcelizePlugin) { rename { "kotlin-parcelize-compiler-plugin.jar" } }
+    from(bundledAllOpenPlugin) { rename { "kotlin-allopen-compiler-plugin.jar" } }
+    from(bundledNoArgPlugin) { rename { "kotlin-noarg-compiler-plugin.jar" } }
+    from(bundledLombokPlugin) { rename { "kotlin-lombok-compiler-plugin.jar" } }
 }
 
 // `src/jvmTest/.../Test.kt` is a scratch file for manually comparing completion against IntelliJ in the IDE.
@@ -271,3 +302,4 @@ tasks.named("check") { dependsOn(compilerTest) }
 tasks.withType<Test>().configureEach {
     System.getProperty("kt.jfr")?.let { jvmArgs("-XX:StartFlightRecording=filename=$it,settings=profile,jdk.ExecutionSample#period=1ms,dumponexit=true") }
 }
+

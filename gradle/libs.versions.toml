@@ -1,3 +1,4 @@
+
 [versions]
 kotlin = "2.4.20"
 # The unshaded compiler (`-for-ide` artifacts) and the IntelliJ platform version it is built against (Kotlin
@@ -126,6 +127,18 @@ kotlin-serialization-compiler-plugin-ide = { module = "org.jetbrains.kotlin:kotl
 # and serialization plugins so a module with `@Parcelize` compiles without a runtime DexClassLoader. Enabled
 # via the module's Build Features toggle (which adds the kotlin-parcelize runtime the plugin's probe detects).
 kotlin-parcelize-compiler-plugin-ide = { module = "org.jetbrains.kotlin:parcelize-compiler-plugin-for-ide", version.ref = "kotlinForIde" }
+# The all-open kotlinc compiler plugin (unshaded `-for-ide` build). Bundled + dexed like the Compose and
+# serialization plugins so a module carrying JPA annotations compiles with it — classes annotated
+# `@Entity`/`@Embeddable`/`@MappedSuperclass` are made `open` (the `kotlin-jpa` preset's all-open half).
+kotlin-allopen-compiler-plugin-ide = { module = "org.jetbrains.kotlin:allopen-compiler-plugin-for-ide", version.ref = "kotlinForIde" }
+# The no-arg kotlinc compiler plugin (unshaded `-for-ide` build). Bundled + dexed like the plugins above so a
+# module carrying JPA annotations compiles with it — the same `@Entity`/`@Embeddable`/`@MappedSuperclass`
+# classes get a generated zero-argument constructor (the `kotlin-jpa` preset's no-arg half).
+kotlin-noarg-compiler-plugin-ide = { module = "org.jetbrains.kotlin:noarg-compiler-plugin-for-ide", version.ref = "kotlinForIde" }
+# The Lombok kotlinc compiler plugin (unshaded `-for-ide` build). Bundled + dexed like the plugins above so a
+# module whose classpath carries Lombok compiles with it — Kotlin code calling Lombok-generated getters,
+# setters and builders on Java classes resolves instead of failing with unresolved references.
+kotlin-lombok-compiler-plugin-ide = { module = "org.jetbrains.kotlin:lombok-compiler-plugin-for-ide", version.ref = "kotlinForIde" }
 # The kotlinx.serialization RUNTIME (independent of the compiler-plugin version). Test-only in :lang-kotlin:
 # KotlinSerializationBuildTest compiles a @Serializable class against it (with the bundled plugin) and asserts
 # the generated serializer; self-gates when the jar isn't resolvable, so a stripped CI classpath skips it.
@@ -279,3 +292,4 @@ compose = { id = "org.jetbrains.compose", version.ref = "compose" }
 android-application = { id = "com.android.application", version.ref = "agp" }
 # AGP 9's KMP library plugin: configures a Kotlin Multiplatform module's Android target inside `kotlin {}`.
 android-kmp-library = { id = "com.android.kotlin.multiplatform.library", version.ref = "agp" }
+

@@ -1,3 +1,4 @@
+
 package dev.ide.lang.kotlin
 
 import dev.ide.kotlin.syntax.psi.KtStringTemplateEntry
@@ -609,6 +610,11 @@ internal class KotlinSemanticChecks(
             // The whole written name, from where it is written: a nested `FinalNested` or a qualified `B.Inner`.
             val fqn = entry.typeReference?.let { classifierFqnOf(it, resolver) } ?: continue
             if (service.isFinalType(fqn) != true) continue // open/abstract/sealed/interface/unknown → back off
+            // A JPA-annotated source class is opened by the kotlin-allopen compiler plugin at build time, so
+            // extending it is legal even though the class is written without `open`. Only SOURCE classes count:
+            // a precompiled library class stays final in its bytecode (the plugin can't open that), so the
+            // build rejects extending one too — the editor must agree.
+            if (isJpaAnnotatedSourceClass(fqn)) continue
             val r = (entry.typeReference ?: entry).textRange // underline just the type name, not its `()`
             out += Diagnostic(
                 TextRange(r.startOffset, r.endOffset), Severity.ERROR,
@@ -616,6 +622,14 @@ internal class KotlinSemanticChecks(
             )
         }
         return out
+    }
+
+    /** Whether [fqn] is a project-source class carrying a JPA annotation (`@Entity`/`@Embeddable`/
+     *  `@MappedSuperclass`): the all-open plugin opens it, so it is not a final supertype. Short names,
+     *  matching the `@Parcelize` handling in KotlinInheritance — the jakarta/javax spellings share them. */
+    private fun isJpaAnnotatedSourceClass(fqn: String): Boolean {
+        val cls = (service.sourceClass(fqn)?.node as? dev.ide.lang.kotlin.parse.KotlinDomNode)?.psi as? KtClassOrObject ?: return false
+        return cls.annotationEntries.any { it.shortName?.asString() in JPA_ALL_OPEN_ANNOTATIONS }
     }
 
     /** Validate a `@Preview` composable: the target must be `@Composable`, and a previewed composable must have
@@ -5633,6 +5647,11 @@ private val JAVA_API_ALTERNATIVES: Map<String, String> = mapOf(
     "java.time.Duration.isPositive" to "Use '!duration.isNegative && !duration.isZero'.",
 )
 
+/** The JPA annotations the kotlin-allopen / kotlin-no-arg compiler plugins are configured with (see
+ *  AllOpenCompilerPlugin); a source class carrying one is open at build time. Short names, matching the
+ *  `@Parcelize` handling in KotlinInheritance — the jakarta/javax spellings share them. */
+private val JPA_ALL_OPEN_ANNOTATIONS = setOf("Entity", "Embeddable", "MappedSuperclass")
+
 /** Synthetic function-type families by the package that declares them, for [KotlinSemanticChecks]. */
 private val SYNTHETIC_FUNCTION_FAMILIES = listOf(
     "kotlin.coroutines" to Regex("SuspendFunction\\d+"),
@@ -5697,3 +5716,4 @@ private val NON_REPEATABLE_ANNOTATIONS = setOf(
     "Transient", "Synchronized", "Throws", "Target", "Retention", "MustBeDocumented", "DslMarker",
     "RequiresOptIn", "PublishedApi", "Composable", "Stable", "Immutable",
 )
+

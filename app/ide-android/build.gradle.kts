@@ -1,3 +1,4 @@
+
 // Android launcher: a Compose Android application that renders the reusable IDE UI (:ide-ui) — the same
 // commonMain composables the desktop launcher uses — over an Android [AndroidIdeBackend]. It is the
 // Android counterpart to :ide-desktop. Under AGP 9, Kotlin is built into `com.android.application` (no
@@ -1164,6 +1165,21 @@ dependencies {
     // and serialization plugins above: kotlinc resolves `ParcelizeComponentRegistrar` through parent delegation
     // to the app classloader on ART. Non-transitive (only its own classes; the compiler is dexed via :lang-kotlin).
     implementation(libs.kotlin.parcelize.compiler.plugin.ide) { isTransitive = false }
+
+    // The all-open kotlinc plugin's classes — dexed into the app for the same reason as the plugins above:
+    // kotlinc resolves `AllOpenComponentRegistrar` through parent delegation to the app classloader on ART.
+    // Non-transitive (only its own classes; the compiler is dexed via :lang-kotlin).
+    implementation(libs.kotlin.allopen.compiler.plugin.ide) { isTransitive = false }
+
+    // The no-arg kotlinc plugin's classes — dexed into the app for the same reason as the plugins above:
+    // kotlinc resolves `NoArgComponentRegistrar` through parent delegation to the app classloader on ART.
+    // Non-transitive (only its own classes; the compiler is dexed via :lang-kotlin).
+    implementation(libs.kotlin.noarg.compiler.plugin.ide) { isTransitive = false }
+
+    // The Lombok kotlinc plugin's classes — dexed into the app for the same reason as the plugins above:
+    // kotlinc resolves `LombokComponentRegistrar` through parent delegation to the app classloader on ART.
+    // Non-transitive (only its own classes; the compiler is dexed via :lang-kotlin).
+    implementation(libs.kotlin.lombok.compiler.plugin.ide) { isTransitive = false }
 
     // build-engine's ProgramInterpreter port + jvm-build's VmProgramInterpreter (kept `implementation` in
     // :ide-core, so not transitive): :ide-android constructs the interpreter with a dexing peer factory so a
