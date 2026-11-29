@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The Halloween launcher icon's night sky, the same plum as the in-app Halloween card. -->
-    <color name="ic_launcher_pumpkin_background">#2E1C38</color>
+    <!-- The Circuit launcher icon's ground: the Bench-B indigo. -->
+    <color name="ic_launcher_circuit_background">#231C50</color>
     <!-- Behind the launch logo: the system splash, the window, and the in-app splash all use this one colour,
          so nothing changes on screen when one hands over to the next. -->
     <color name="splash_background">#0E0E12</color>
-    <!-- The winter launcher icon's night, the same navy as the in-app winter card. -->
-    <color name="ic_launcher_snowflake_background">#0E1424</color>
+    <!-- The Leaf launcher icon's ground: a deep green in the Bench-B family. -->
+    <color name="ic_launcher_leaf_background">#0B1F12</color>
 </resources>

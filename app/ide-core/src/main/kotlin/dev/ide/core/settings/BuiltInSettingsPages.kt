@@ -34,8 +34,8 @@ object BuiltInSettingsPages {
     const val APP_ICON = "appIcon"
     const val APP_ICON_KEY = "settings.$APPEARANCE.$APP_ICON"
     const val APP_ICON_DEFAULT = "default"
-    const val APP_ICON_PUMPKIN = "pumpkin"
-    const val APP_ICON_SNOWFLAKE = "snowflake"
+    const val APP_ICON_CIRCUIT = "circuit"
+    const val APP_ICON_LEAF = "leaf"
 
     /** Full preference key of [REOPEN_LAST_PROJECT]. */
     const val REOPEN_LAST_PROJECT_KEY = "settings.$APPEARANCE.$REOPEN_LAST_PROJECT"
@@ -247,8 +247,8 @@ object BuiltInSettingsPages {
                     default = host.current(),
                     options = listOf(
                         SettingControl.Choice.Option(APP_ICON_DEFAULT, "Default"),
-                        SettingControl.Choice.Option(APP_ICON_PUMPKIN, "Pumpkin"),
-                        SettingControl.Choice.Option(APP_ICON_SNOWFLAKE, "Snowflake"),
+                        SettingControl.Choice.Option(APP_ICON_CIRCUIT, "Circuit"),
+                        SettingControl.Choice.Option(APP_ICON_LEAF, "Leaf"),
                     ),
                 )
             },

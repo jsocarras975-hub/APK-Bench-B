@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Circuit launcher icon (Settings > Appearance > App icon): the Bench-B circuit B on the brand
+     indigo. No monochrome layer, for the same reason as the icons it replaces: a themed-icon silhouette
+     would lose the traces. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_circuit_background" />
+    <foreground android:drawable="@drawable/ic_launcher_circuit_foreground" />
+</adaptive-icon>

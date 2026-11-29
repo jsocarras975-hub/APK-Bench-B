@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Leaf launcher icon's foreground: a line-art leaf in the Bench-B emerald, inside the adaptive icon's
+     66dp safe zone. The leaf is the green motif carried across the studio's projects. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- The leaf body: a soft emerald fill under the line work. -->
+    <path
+        android:fillColor="#262FA84F"
+        android:pathData="M38,70 C38,50 50,38 70,38 C70,58 58,70 38,70 Z" />
+    <!-- The leaf outline. -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M38,70 C38,50 50,38 70,38 C70,58 58,70 38,70 Z"
+        android:strokeWidth="4"
+        android:strokeColor="#2FA84F"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <!-- The centre vein, tip to stem. -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M41,67 C50,58 58,50 67,41"
+        android:strokeWidth="3"
+        android:strokeColor="#2FA84F"
+        android:strokeLineCap="round" />
+    <!-- Two side veins, a brighter emerald. -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M51,57 L45,51 M59,49 L53,43"
+        android:strokeWidth="2.5"
+        android:strokeColor="#8FE3A8"
+        android:strokeLineCap="round" />
+    <!-- The stem. -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M38,70 C36,74 34,76 30,78"
+        android:strokeWidth="3.5"
+        android:strokeColor="#2FA84F"
+        android:strokeLineCap="round" />
+</vector>

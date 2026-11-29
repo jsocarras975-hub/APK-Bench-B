@@ -184,24 +184,24 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-                android:name=".LauncherPumpkin"
+                android:name=".LauncherCircuit"
                 android:targetActivity=".MainActivity"
                 android:enabled="false"
                 android:exported="true"
-                android:icon="@mipmap/ic_launcher_pumpkin"
-                android:roundIcon="@mipmap/ic_launcher_pumpkin">
+                android:icon="@mipmap/ic_launcher_circuit"
+                android:roundIcon="@mipmap/ic_launcher_circuit">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
         <activity-alias
-                android:name=".LauncherSnowflake"
+                android:name=".LauncherLeaf"
                 android:targetActivity=".MainActivity"
                 android:enabled="false"
                 android:exported="true"
-                android:icon="@mipmap/ic_launcher_snowflake"
-                android:roundIcon="@mipmap/ic_launcher_snowflake">
+                android:icon="@mipmap/ic_launcher_leaf"
+                android:roundIcon="@mipmap/ic_launcher_leaf">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

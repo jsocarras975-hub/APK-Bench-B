@@ -8,7 +8,7 @@ import dev.ide.core.settings.BuiltInSettingsPages
 
 /**
  * Switches the launcher icon by enabling one of the manifest's activity-aliases (`.LauncherDefault`,
- * `.LauncherPumpkin`, `.LauncherSnowflake`) and disabling the others. Both target [MainActivity], so the app itself is the same
+ * `.LauncherCircuit`, `.LauncherLeaf`) and disabling the others. All target [MainActivity], so the app itself is the same
  * whichever icon is showing.
  *
  * Known launcher behavior, which is why Settings warns about it: the launcher picks the change up after a few
@@ -26,13 +26,13 @@ class AndroidAppIcons(context: Context) : AppIconHost {
     private fun alias(id: String) = ComponentName(
         context,
         "${MainActivity::class.java.`package`!!.name}." + when (id) {
-            BuiltInSettingsPages.APP_ICON_PUMPKIN -> "LauncherPumpkin"
-            BuiltInSettingsPages.APP_ICON_SNOWFLAKE -> "LauncherSnowflake"
+            BuiltInSettingsPages.APP_ICON_CIRCUIT -> "LauncherCircuit"
+            BuiltInSettingsPages.APP_ICON_LEAF -> "LauncherLeaf"
             else -> "LauncherDefault"
         },
     )
 
-    private val all = listOf(BuiltInSettingsPages.APP_ICON_DEFAULT, BuiltInSettingsPages.APP_ICON_PUMPKIN, BuiltInSettingsPages.APP_ICON_SNOWFLAKE)
+    private val all = listOf(BuiltInSettingsPages.APP_ICON_DEFAULT, BuiltInSettingsPages.APP_ICON_CIRCUIT, BuiltInSettingsPages.APP_ICON_LEAF)
 
     /** Whether [id]'s alias is enabled, counting "default state" as what the manifest declares. */
     private fun enabled(id: String): Boolean = when (pm.getComponentEnabledSetting(alias(id))) {

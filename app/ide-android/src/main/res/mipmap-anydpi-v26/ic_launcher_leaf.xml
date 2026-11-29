@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Leaf launcher icon (Settings > Appearance > App icon): the studio's line-art leaf on a deep green
+     ground. No monochrome layer, for the same reason as the Circuit icon. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/ic_launcher_leaf_background" />
+    <foreground android:drawable="@drawable/ic_launcher_leaf_foreground" />
+</adaptive-icon>
