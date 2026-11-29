@@ -415,6 +415,9 @@ class CodeAssistAppState(
      *  the read manifest/peek). Held here so they survive picker recompositions. */
     var exportTarget: ProjectInfo? by mutableStateOf(null)
         private set
+    /** The APK path the inspector screen is showing (set by [openApkInspector]). */
+    var inspectApkPath: String? by mutableStateOf(null)
+        private set
     var importArchivePath: String? by mutableStateOf(null)
         private set
     var importPreview: UiImportPreview? by mutableStateOf(null)
@@ -923,6 +926,17 @@ class CodeAssistAppState(
     /** Open the one-tap zip → APK screen from Home. Back returns to the project picker. */
     fun openOneTapBuild() {
         screen = Screen.OneTapBuild
+    }
+
+    /** Open the "My APKs" list — the APKs one-tap builds have recorded. Back returns to Home. */
+    fun openMyApks() {
+        screen = Screen.MyApks
+    }
+
+    /** Open the inspector for the APK at [path] (from "My APKs" or a picked .apk file). */
+    fun openApkInspector(path: String) {
+        inspectApkPath = path
+        screen = Screen.ApkInspector
     }
 
     /** Create a project backup zip and hand it to the host's share/save sheet. */

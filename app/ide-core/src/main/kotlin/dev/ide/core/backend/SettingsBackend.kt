@@ -333,6 +333,25 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
         if (pageId == BuiltInSettingsPages.PRIVACY && key == BuiltInSettingsPages.CLEAR_CACHES) {
             return withContext(Dispatchers.IO) { ctx.servicesOrNull?.clearProjectCaches() }
         }
+        if (pageId == BuiltInSettingsPages.BUILD_RUNTIME && key == BuiltInSettingsPages.DOWNLOAD_DEPS) {
+            // Pre-fetch the open project's libraries into the shared dependency cache: the same sync +
+            // re-resolve the project sync runs when the build files change, so what fills the cache is the
+            // app's own dependency resolution, not a new downloader. With no project open there is nothing
+            // to fetch — the cache size above is still shown.
+            val svc = ctx.servicesOrNull
+                ?: return "Open a project first — the download fetches that project's libraries."
+            return withContext(Dispatchers.IO) {
+                runCatching {
+                    val outcome = svc.syncFromBuildFiles()
+                    if (outcome.ok && outcome.modelChanged) {
+                        svc.dependencies.retryDependencyResolution()
+                        svc.reindex()
+                    }
+                    if (outcome.ok) "Downloaded this project's libraries. A library that isn't cached yet still needs internet the first time it's used."
+                    else outcome.message
+                }.getOrElse { e -> e.message ?: "Couldn't download the libraries." }
+            }
+        }
         // viewLogs / backup are wired to UI flows by the screen, not here.
         val page = findPage(pageId) ?: return null
         return if (isBuiltIn(pageId)) null else page.onAction(key, scopedReader(page))
@@ -500,8 +519,40 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
         BuiltInSettingsPages.SEPARATE_PROCESS, BuiltInSettingsPages.BUILD_NOTIFICATIONS,
         BuiltInSettingsPages.R8_MODE, BuiltInSettingsPages.R8_MAX_HEAP,
         BuiltInSettingsPages.DEX_OFFHEAP_MB, BuiltInSettingsPages.DEX_MERGE_BATCH, BuiltInSettingsPages.DEX_FORK_CONCURRENCY,
+        BuiltInSettingsPages.DOWNLOAD_DEPS,
     )
     private val FALLBACK_R8_MAX_MB = 2048 // slider max before the device limit has been measured
+
+    /**
+     * The shared dependency cache's size: the two directories the Storage screen counts under
+     * "dependencies" (`StorageUsage.sharedTargets`: resolved-deps + its misses). A bounded metadata-only
+     * walk (file sizes, no content read, capped at 50,000 files) — this runs while the Settings pages
+     * are built during composition, so it must stay cheap. Per-project `aar-res` extraction caches are
+     * not counted here; the label says "shared" for that reason.
+     */
+    private fun dependencyCacheBytes(): Long {
+        val sharedRoot = ctx.manager?.sharedRoot ?: return 0L
+        var total = 0L
+        for (dir in listOf(
+            sharedRoot.resolve(".platform/caches/resolved-deps"),
+            sharedRoot.resolve(".platform/caches/resolved-deps-misses"),
+        )) {
+            total += runCatching {
+                java.nio.file.Files.walk(dir).use { stream ->
+                    stream.filter { java.nio.file.Files.isRegularFile(it) }.limit(50_000)
+                        .mapToLong { runCatching { java.nio.file.Files.size(it) }.getOrDefault(0L) }.sum()
+                }
+            }.getOrDefault(0L)
+        }
+        return total
+    }
+
+    /** A byte count in the size a person reads ("312 MB", "840 KB"). */
+    private fun formatCacheBytes(bytes: Long): String = when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> "${(bytes / 1024.0 * 10).let { kotlin.math.roundToInt(it) } / 10.0} KB"
+        else -> "${(bytes / (1024.0 * 1024.0) * 10).let { kotlin.math.roundToInt(it) } / 10.0} MB"
+    }
 
     private fun buildRuntimeControls(page: SettingsPage): List<UiSettingControl> {
         val pid = BuiltInSettingsPages.BUILD_RUNTIME
@@ -594,6 +645,22 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
         out += UiSettingControl.Slider(
             BuiltInSettingsPages.DEX_FORK_CONCURRENCY, "Max concurrent dex forks",
             forkConcDesc, forkConc, 0, 4, 1, null, true, dexGroup,
+        )
+
+        // Dependency cache: the libraries projects have already downloaded, kept in the shared cache so
+        // builds can reuse them without internet. The size is the shared cache only (the same two
+        // directories the Storage screen counts under "dependencies": resolved-deps + its misses) — a
+        // bounded metadata-only walk, no content read. "Download now" (handled in invokeSettingAction)
+        // re-syncs the open project from its build files and re-resolves its libraries, which is what
+        // fills the cache; a library that isn't cached yet still needs internet the first time it's used.
+        val cacheBytes = dependencyCacheBytes()
+        out += UiSettingControl.Action(
+            BuiltInSettingsPages.DOWNLOAD_DEPS, "Dependency cache",
+            "Shared library cache: ${formatCacheBytes(cacheBytes)}. Libraries your projects have already " +
+                "downloaded are kept here, so builds can reuse them without internet. Download now fetches " +
+                "the current project's libraries in advance — a library that isn't cached yet still needs " +
+                "internet the first time it's used.",
+            "Download now", false, false, "Dependency cache",
         )
         // Every other control the page declares (low memory mode, prebuilt libraries, app-log forwarding, the
         // Kotlin compiler VM) renders from its descriptor. Before, only the dynamic controls above were listed,

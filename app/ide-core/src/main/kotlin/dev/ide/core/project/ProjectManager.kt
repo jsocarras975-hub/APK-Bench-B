@@ -13,6 +13,7 @@ import dev.ide.core.APP_RESTARTER
 import dev.ide.core.APP_SDK_MANAGER
 import dev.ide.core.AndroidDeviceTools
 import dev.ide.core.ApkInstaller
+import dev.ide.core.apk.ApkInspector
 import dev.ide.core.AppRestarter
 import dev.ide.core.ApplicationEnvironment
 import dev.ide.core.CUSTOM_VIEW_RUNTIME
@@ -153,6 +154,8 @@ data class ZipBuildStart(
     /** True when the chain stopped because a release build needs a signing key and none is registered
      *  yet — the caller routes to the keystore create screen instead of treating it as a plain failure. */
     val needsKeystore: Boolean = false,
+    /** What the pre-flight check of the extracted project found (blocking problems, warnings, notes). */
+    val preflight: List<PreflightIssue> = emptyList(),
     internal val engine: IdeServices? = null,
 )
 
@@ -660,6 +663,7 @@ class ProjectManager private constructor(
         archivePath: String,
         chosenRelativePath: String? = null,
         release: Boolean = false,
+        skipPreflight: Boolean = false,
     ): ZipBuildStart {
         val contents = runCatching { extractProjectArchive(archivePath) }.getOrElse { e ->
             return ZipBuildStart(error = e.message ?: "Couldn't unpack the archive.")
@@ -671,6 +675,19 @@ class ProjectManager private constructor(
                 ?: return ZipBuildStart(error = "The chosen project is no longer in the archive.")
             found.size == 1 -> found[0]
             else -> return ZipBuildStart(choices = found)
+        }
+        // Pre-flight: a fast read-only scan of the extracted project before anything is imported or
+        // built. A blocking problem stops the chain here with the checklist attached; the caller offers
+        // "Build anyway", which re-enters with [skipPreflight] true. Warnings and notes ride along on
+        // every later return, so the caller can show them whatever the build does.
+        val preflight = runCatching { PreflightCheck.preflightProject(chosen.path) }.getOrDefault(emptyList())
+        if (!skipPreflight && preflight.any { it.blocking }) {
+            return ZipBuildStart(
+                projectName = chosen.path.fileName?.toString() ?: "project",
+                projectRootPath = chosen.path.toString(),
+                preflight = preflight,
+                error = "This project can't build yet — check the list below.",
+            )
         }
         val services = importProjectFolder(chosen.path)
             ?: return ZipBuildStart(error = "That folder isn't a CodeAssist or Gradle project.")
@@ -693,6 +710,7 @@ class ProjectManager private constructor(
                     projectRootPath = services.workspaceRoot.toString(),
                     notes = notes,
                     error = "This project has no release build — it only has a debug build.",
+                    preflight = preflight,
                     engine = services,
                 )
         } else {
@@ -704,6 +722,7 @@ class ProjectManager private constructor(
                     projectRootPath = services.workspaceRoot.toString(),
                     notes = notes,
                     error = "Imported, but nothing in this project can be built into an app.",
+                    preflight = preflight,
                     engine = services,
                 )
         }
@@ -721,6 +740,7 @@ class ProjectManager private constructor(
                     notes = notes,
                     needsKeystore = true,
                     error = "A release APK needs a signing key, and there isn't one yet.",
+                    preflight = preflight,
                     engine = services,
                 )
             }
@@ -745,6 +765,7 @@ class ProjectManager private constructor(
                 projectRootPath = services.workspaceRoot.toString(),
                 notes = notes,
                 error = "Imported, but the build wouldn't start: ${e.message ?: e.javaClass.simpleName}",
+                preflight = preflight,
                 engine = services,
             )
         }
@@ -755,8 +776,71 @@ class ProjectManager private constructor(
             taskLabel = task.label,
             installsApp = task.id.startsWith("androidRun:"),
             notes = allNotes,
+            preflight = preflight,
             engine = services,
         )
+    }
+
+    // --- built APK library ("My APKs") ---------------------------------------------------------
+
+    /** The recorded APKs, kept in the app-global preferences (one key, one line per entry). */
+    private val builtApkLibrary by lazy { BuiltApkLibrary(::preference, ::setPreference) }
+
+    /**
+     * The APK files a build wrote under [projectRoot] (`build/outputs/apk/`), newest first. A project
+     * whose build wrote nothing answers empty — the caller then says nothing was recorded, rather than
+     * guessing at a path.
+     */
+    fun findBuiltApks(projectRoot: Path): List<Path> {
+        if (!Files.isDirectory(projectRoot)) return emptyList()
+        return runCatching {
+            Files.walk(projectRoot).use { stream ->
+                stream.filter { Files.isRegularFile(it) && isBuiltApkPath(it) }.toList()
+            }.sortedByDescending { runCatching { Files.getLastModifiedTime(it).toMillis() }.getOrDefault(0L) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun isBuiltApkPath(path: Path): Boolean {
+        val p = path.toString().replace('\\', '/')
+        return p.endsWith(".apk", ignoreCase = true) && "/build/outputs/apk/" in p
+    }
+
+    /**
+     * Record every APK the last build of the project at [projectRootPath] wrote, with the version the
+     * APK itself reports, and return the whole list (newest first). Called once when a one-tap build
+     * succeeds; recording twice keeps one entry per path.
+     */
+    fun recordBuiltApks(projectRootPath: String, projectName: String): List<BuiltApkEntry> {
+        val root = Paths.get(projectRootPath)
+        val now = System.currentTimeMillis()
+        var recorded = builtApkLibrary.list()
+        for (apk in findBuiltApks(root)) {
+            val info = runCatching { ApkInspector.inspect(apk) }.getOrNull()
+            recorded = builtApkLibrary.record(
+                BuiltApkEntry(
+                    path = apk.toString(),
+                    projectName = projectName.ifEmpty { root.fileName?.toString() ?: "project" },
+                    versionName = info?.versionName ?: "",
+                    dateEpochMs = now,
+                    dateText = BuiltApkLibrary.dateText(now),
+                    sizeBytes = runCatching { Files.size(apk) }.getOrDefault(0L),
+                ),
+            )
+        }
+        return recorded
+    }
+
+    /** The recorded built APKs, newest first (entries whose file is gone are dropped). */
+    fun builtApks(): List<BuiltApkEntry> = builtApkLibrary.list()
+
+    /**
+     * Forget the recorded APK at [path] and delete its file. True when an entry for that path existed.
+     * The file is a build output — deleting it never touches project source.
+     */
+    fun removeBuiltApk(path: String): Boolean {
+        val existed = builtApkLibrary.list().any { it.path == path }
+        builtApkLibrary.remove(path) { p -> runCatching { Files.deleteIfExists(Paths.get(p)) } }
+        return existed
     }
 
     /**

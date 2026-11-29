@@ -36,6 +36,7 @@ import dev.ide.ui.backend.FileActions
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.RunStatus
 import dev.ide.ui.backend.UiOneTapBuild
+import dev.ide.ui.backend.UiPreflightIssue
 import dev.ide.ui.backend.UiSeverity
 import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.components.IconButtonCa
@@ -66,7 +67,12 @@ import dev.ide.ui.generated.resources.one_tap_pick_release
 import dev.ide.ui.generated.resources.one_tap_release_hint
 import dev.ide.ui.generated.resources.one_tap_create_keystore
 import dev.ide.ui.generated.resources.one_tap_keystore_hint
+import dev.ide.ui.generated.resources.my_apks_view
 import dev.ide.ui.generated.resources.one_tap_try_again
+import dev.ide.ui.generated.resources.preflight_build_anyway
+import dev.ide.ui.generated.resources.preflight_cached_note
+import dev.ide.ui.generated.resources.preflight_saved_library
+import dev.ide.ui.generated.resources.preflight_title
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.icons.CaSymbols
 import kotlinx.coroutines.launch
@@ -96,6 +102,8 @@ fun OneTapBuildScreen(
     onOpenProject: () -> Unit,
     /** A release build stopped for want of a signing key: send Juan to make his first one. */
     onCreateKeystore: () -> Unit,
+    /** Open the "My APKs" list (where a finished build's APK is recorded). */
+    onOpenMyApks: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
@@ -108,12 +116,36 @@ fun OneTapBuildScreen(
     var errorText by remember { mutableStateOf<String?>(null) }
     var noPicker by remember { mutableStateOf(false) }
     var showLog by remember { mutableStateOf(false) }
+    /** What the pre-flight check found for the picked project (blocking problems, warnings, notes). */
+    var preflightIssues by remember { mutableStateOf<List<UiPreflightIssue>>(emptyList()) }
+    /** True when the pre-flight check stopped this build — the screen offers "Build anyway". */
+    var preflightBlocked by remember { mutableStateOf(false) }
+    /** The project path inside the zip the multi-project chooser picked (null = the zip held one). */
+    var pickedRelativePath by remember { mutableStateOf<String?>(null) }
+    /** True once this build's APKs have been recorded in "My APKs". */
+    var savedToLibrary by remember { mutableStateOf(false) }
+    /** The task id whose APKs were already recorded, so a re-render never records twice. */
+    var recordedTask by remember { mutableStateOf("") }
 
     // The build runs asynchronously once started; its end arrives here through the build state.
     LaunchedEffect(build.status, phase) {
         if (phase == OneTapPhase.Building) {
             when (build.status) {
-                RunStatus.Succeeded -> phase = OneTapPhase.Done
+                RunStatus.Succeeded -> {
+                    phase = OneTapPhase.Done
+                    // Record the APKs this build wrote, once per build — a later re-render must not
+                    // re-record them. The version comes from the APK itself.
+                    val taskId = result?.taskId.orEmpty()
+                    val rootPath = result?.projectRootPath.orEmpty()
+                    if (taskId.isNotEmpty() && recordedTask != taskId && rootPath.isNotEmpty()) {
+                        recordedTask = taskId
+                        scope.launch {
+                            savedToLibrary = backend.projects.recordBuiltApks(
+                                rootPath, result?.projectName ?: "",
+                            ).isNotEmpty()
+                        }
+                    }
+                }
                 RunStatus.Failed -> phase = OneTapPhase.Failed
                 else -> {}
             }
@@ -123,19 +155,32 @@ fun OneTapBuildScreen(
     val installed = build.log.any { it.message.startsWith("Installed ") }
     val started = result?.taskId?.isNotEmpty() == true
 
-    fun startBuild(archivePath: String, chosenRelativePath: String? = null, release: Boolean = false) {
+    fun startBuild(
+        archivePath: String,
+        chosenRelativePath: String? = null,
+        release: Boolean = false,
+        skipPreflight: Boolean = false,
+    ) {
         pickedPath = archivePath
         releaseBuild = release
         errorText = null
         noPicker = false
+        preflightIssues = emptyList()
+        preflightBlocked = false
+        savedToLibrary = false
+        pickedRelativePath = chosenRelativePath
         phase = OneTapPhase.Working
         scope.launch {
-            val r = backend.projects.buildZipToApk(archivePath, chosenRelativePath, release)
+            val r = backend.projects.buildZipToApk(archivePath, chosenRelativePath, release, skipPreflight)
             result = r
+            preflightIssues = r.preflight
             when {
                 r.choices.isNotEmpty() -> phase = OneTapPhase.Idle
                 r.error != null -> {
                     errorText = r.error
+                    // The pre-flight check stopped this build before anything was imported: stay on the
+                    // failure screen, but offer "Build anyway" — a warning alone never stops a build.
+                    preflightBlocked = r.preflight.any { it.blocking }
                     phase = OneTapPhase.Failed
                 }
                 r.taskId.isEmpty() -> {
@@ -167,6 +212,11 @@ fun OneTapBuildScreen(
         errorText = null
         noPicker = false
         showLog = false
+        preflightIssues = emptyList()
+        preflightBlocked = false
+        pickedRelativePath = null
+        savedToLibrary = false
+        recordedTask = ""
     }
 
     Column(
@@ -268,6 +318,13 @@ fun OneTapBuildScreen(
             }
         }
 
+        // Pre-flight checklist: what the static scan of the extracted project found, in plain words.
+        // Blocking problems stopped the build (the screen offers "Build anyway"); warnings and notes
+        // ride along whatever the build did afterwards.
+        if (preflightIssues.isNotEmpty()) {
+            PreflightChecklist(preflightIssues)
+        }
+
         if (phase == OneTapPhase.Done) {
             val r = result
             Text(
@@ -279,8 +336,23 @@ fun OneTapBuildScreen(
                 style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+            // The build's libraries are now cached, so a rebuild of the same project usually works
+            // offline — but a library that isn't cached yet still needs internet; the note says so.
+            Text(
+                stringResource(Res.string.preflight_cached_note),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (savedToLibrary) {
+                Text(
+                    stringResource(Res.string.preflight_saved_library),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = onOpenProject) { Text(stringResource(Res.string.one_tap_open_project)) }
+                if (savedToLibrary) {
+                    OutlinedButton(onClick = onOpenMyApks) { Text(stringResource(Res.string.my_apks_view)) }
+                }
                 OutlinedButton(onClick = onBack) { Text(stringResource(Res.string.one_tap_done)) }
             }
         }
@@ -331,6 +403,12 @@ fun OneTapBuildScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = ::reset) { Text(stringResource(Res.string.one_tap_try_again)) }
+                if (preflightBlocked) {
+                    // The pre-flight check stopped the build: try it anyway, without the check.
+                    Button(onClick = {
+                        pickedPath?.let { startBuild(it, pickedRelativePath, releaseBuild, skipPreflight = true) }
+                    }) { Text(stringResource(Res.string.preflight_build_anyway)) }
+                }
                 if (result?.needsKeystore == true) {
                     Button(onClick = onCreateKeystore) { Text(stringResource(Res.string.one_tap_create_keystore)) }
                 }
@@ -361,6 +439,23 @@ fun OneTapBuildScreen(
             scope.launch { backend.projects.discardProjectArchive() }
         },
     )
+}
+
+/** The pre-flight checklist: blocking problems in red, warnings and notes as plain bullets. */
+@Composable
+private fun PreflightChecklist(issues: List<UiPreflightIssue>) {
+    Text(
+        stringResource(Res.string.preflight_title),
+        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+    for (issue in issues) {
+        Text(
+            (if (issue.blocking) "✕ " else "• ") + issue.message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (issue.blocking) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @Composable

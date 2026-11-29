@@ -72,6 +72,8 @@ import dev.ide.ui.screens.EditorScreen
 import dev.ide.ui.screens.ExportProjectScreen
 import dev.ide.ui.screens.HomeScreen
 import dev.ide.ui.screens.ImportPreviewScreen
+import dev.ide.ui.screens.ApkInspectorScreen
+import dev.ide.ui.screens.MyApksScreen
 import dev.ide.ui.screens.OneTapBuildScreen
 import dev.ide.ui.screens.KeystoreCreateScreen
 import dev.ide.ui.screens.KeystoreImportScreen
@@ -331,7 +333,26 @@ private fun AppRoute(
             onBack = { app.navigateTo(Screen.Projects) },
             onOpenProject = { app.enterEditor() },
             onCreateKeystore = { app.openKeystoreCreate(Screen.OneTapBuild) },
+            onOpenMyApks = { app.openMyApks() },
         )
+
+        Screen.MyApks -> MyApksScreen(
+            backend = backend,
+            fileActions = fileActions,
+            onBack = { app.navigateTo(Screen.Projects) },
+            onInspect = { path -> app.openApkInspector(path) },
+        )
+
+        Screen.ApkInspector -> {
+            val path = app.inspectApkPath
+            if (path != null) {
+                ApkInspectorScreen(
+                    backend = backend,
+                    apkPath = path,
+                    onBack = { app.navigateTo(Screen.MyApks) },
+                )
+            }
+        }
 
         Screen.ExportProject -> {
             val target = app.exportTarget
@@ -1046,6 +1067,9 @@ private fun ProjectPickerRoute(
         onImportProject = if (fileActions.canPickDirectory || fileActions.canPickFile) app::requestProjectImport else null,
         // One-tap zip → APK: needs the single-file picker, so it is offered only where that exists.
         onOneTapBuild = if (fileActions.canPickFile) ({ app.openOneTapBuild() }) else null,
+        // "My APKs": the APKs one-tap builds have recorded. Always offered — the list is just empty
+        // until the first build lands, and it can also inspect any picked .apk file.
+        onMyApks = { app.openMyApks() },
         // Cloning is the other way into a project, and it is the only one a user with no projects yet can
         // reach: the Git panel lives in the editor, which needs a project open. Hidden when the version-control
         // plugin is disabled or this build carries no engine.

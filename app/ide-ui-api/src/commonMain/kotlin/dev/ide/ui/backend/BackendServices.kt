@@ -983,11 +983,32 @@ interface ProjectService {
         archivePath: String,
         chosenRelativePath: String? = null,
         release: Boolean = false,
+        /** Skip the pre-flight check (the user chose "Build anyway" after it stopped the build). */
+        skipPreflight: Boolean = false,
     ): UiOneTapBuild =
         UiOneTapBuild(error = "One-tap build is not supported by this backend")
 
     /** Drop what [extractProjectArchive] unpacked, when its import is abandoned. */
     suspend fun discardProjectArchive() {}
+
+    /** The APKs one-tap builds have recorded ("My APKs"), newest first. */
+    suspend fun builtApks(): List<UiBuiltApk> = emptyList()
+
+    /**
+     * Record every APK the last build of the project at [projectRootPath] wrote, and return the whole
+     * list (newest first). A project whose build wrote nothing records nothing.
+     */
+    suspend fun recordBuiltApks(projectRootPath: String, projectName: String): List<UiBuiltApk> =
+        emptyList()
+
+    /** Forget the recorded APK at [path] and delete its file. False when nothing was recorded for it. */
+    suspend fun removeBuiltApk(path: String): Boolean = false
+
+    /**
+     * Read the APK at [apkPath] — package, version, permissions in plain words, size breakdown, and the
+     * libraries inside. Null when it is not an APK or its manifest cannot be read.
+     */
+    suspend fun inspectApk(apkPath: String): UiApkInfo? = null
 
     /**
      * Export the project at [rootPath] to a shareable `.caproj` package and return its path (under the app's

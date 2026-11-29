@@ -18,7 +18,11 @@ import dev.ide.platform.log.Log
 import dev.ide.platform.storage.StorageUsage
 import dev.ide.ui.backend.ProjectInfo
 import dev.ide.ui.backend.ProjectService
+import dev.ide.ui.backend.UiApkInfo
+import dev.ide.ui.backend.UiApkPermission
+import dev.ide.ui.backend.UiApkSizePart
 import dev.ide.ui.backend.UiArchiveProject
+import dev.ide.ui.backend.UiBuiltApk
 import dev.ide.ui.backend.UiCompatibilityInfo
 import dev.ide.ui.backend.UiExportModule
 import dev.ide.ui.backend.UiExportOptions
@@ -34,6 +38,7 @@ import dev.ide.ui.backend.UiProjectPluginCheck
 import dev.ide.ui.backend.UiProjectPluginState
 import dev.ide.ui.backend.UiOneTapBuild
 import dev.ide.ui.backend.UiOpenTab
+import dev.ide.ui.backend.UiPreflightIssue
 import dev.ide.ui.backend.UiOpenTabs
 import dev.ide.ui.backend.UiConvertResult
 import dev.ide.ui.backend.UiProjectFolderKind
@@ -453,11 +458,12 @@ internal class ProjectBackend(
         archivePath: String,
         chosenRelativePath: String?,
         release: Boolean,
+        skipPreflight: Boolean,
     ): UiOneTapBuild {
         val mgr = ctx.manager ?: return UiOneTapBuild(error = "One-tap build is not supported by this backend")
         return withContext(Dispatchers.IO) {
             runCatching {
-                val start = mgr.buildZipToApk(archivePath, chosenRelativePath, release)
+                val start = mgr.buildZipToApk(archivePath, chosenRelativePath, release, skipPreflight)
                 // The import opened the project as an engine; make it the active one, as the picker import
                 // does, so the build state the UI watches follows this project, not the previous one.
                 start.engine?.let { ctx.swapEngine(it) }
@@ -471,6 +477,7 @@ internal class ProjectBackend(
                     choices = start.choices.map { UiArchiveProject(it.path.toString(), it.relativePath, it.kind.toUi()) },
                     error = start.error,
                     needsKeystore = start.needsKeystore,
+                    preflight = start.preflight.map { UiPreflightIssue(it.blocking, it.message) },
                 )
             }.getOrElse { e ->
                 log.error("One-tap build failed for $archivePath", e)
@@ -478,6 +485,56 @@ internal class ProjectBackend(
             }
         }
     }
+
+    // ---- built APK library ("My APKs") + APK inspector ----
+
+    override suspend fun builtApks(): List<UiBuiltApk> {
+        val mgr = ctx.manager ?: return emptyList()
+        return withContext(Dispatchers.IO) { mgr.builtApks().map { it.toUi() } }
+    }
+
+    override suspend fun recordBuiltApks(projectRootPath: String, projectName: String): List<UiBuiltApk> {
+        val mgr = ctx.manager ?: return emptyList()
+        return withContext(Dispatchers.IO) {
+            mgr.recordBuiltApks(projectRootPath, projectName).map { it.toUi() }
+        }
+    }
+
+    override suspend fun removeBuiltApk(path: String): Boolean {
+        val mgr = ctx.manager ?: return false
+        return withContext(Dispatchers.IO) { mgr.removeBuiltApk(path) }
+    }
+
+    override suspend fun inspectApk(apkPath: String): UiApkInfo? {
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                dev.ide.core.apk.ApkInspector.inspect(java.nio.file.Paths.get(apkPath))?.toUi()
+            }.getOrNull()
+        }
+    }
+
+    private fun dev.ide.core.project.BuiltApkEntry.toUi() = UiBuiltApk(
+        path = path,
+        projectName = projectName,
+        versionName = versionName,
+        dateText = dateText,
+        sizeBytes = sizeBytes,
+    )
+
+    private fun dev.ide.core.apk.ApkInfo.toUi() = UiApkInfo(
+        fileName = fileName,
+        packageName = packageName,
+        versionName = versionName,
+        versionCode = versionCode,
+        minSdk = minSdk,
+        targetSdk = targetSdk,
+        permissions = permissions.map { UiApkPermission(it.name, it.explanation) },
+        sizeParts = sizeParts.map { UiApkSizePart(it.label, it.bytes) },
+        totalBytes = totalBytes,
+        nativeLibraries = nativeLibraries,
+        kotlinModules = kotlinModules,
+        dexCount = dexCount,
+    )
 
     override suspend fun discardProjectArchive() {
         val mgr = ctx.manager ?: return

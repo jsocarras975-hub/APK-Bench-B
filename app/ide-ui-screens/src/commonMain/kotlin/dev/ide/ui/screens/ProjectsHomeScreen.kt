@@ -136,6 +136,7 @@ import dev.ide.ui.generated.resources.home_seg_updates
 import dev.ide.ui.generated.resources.home_your_projects
 import dev.ide.ui.generated.resources.import_gradle_subtitle
 import dev.ide.ui.generated.resources.import_gradle_title
+import dev.ide.ui.generated.resources.my_apks_title
 import dev.ide.ui.generated.resources.one_tap_build_title
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.icons.CaSymbols
@@ -206,6 +207,8 @@ fun ProjectsHomeScreen(
     onImportProject: (() -> Unit)? = null,
     /** Open the one-tap zip → APK screen. Null hides the entry (a host with no file picker). */
     onOneTapBuild: (() -> Unit)? = null,
+    /** Open the "My APKs" list. Null hides the entry. */
+    onMyApks: (() -> Unit)? = null,
     onCloneRepository: (() -> Unit)? = null,
     onExportProject: ((ProjectInfo) -> Unit)? = null,
     onBackup: (() -> Unit)? = null,
@@ -299,6 +302,7 @@ fun ProjectsHomeScreen(
             onNewProject = onNewProject,
             onImportProject = onImportProject,
             onOneTapBuild = onOneTapBuild,
+            onMyApks = onMyApks,
             onCloneRepository = onCloneRepository,
             onExportProject = onExportProject,
             onRequestDelete = onDeleteProject?.let { { project: ProjectInfo -> pendingDelete = project } },
@@ -358,6 +362,7 @@ fun ProjectsHomeScreen(
                     onImportProject = onImportProject ?: {},
                     canImport = onImportProject != null,
                     onOneTapBuild = onOneTapBuild,
+                    onMyApks = onMyApks,
                 )
             }
             if (onJoinDiscord != null) {
@@ -576,6 +581,7 @@ private fun HomeActions(
     onImportProject: () -> Unit,
     canImport: Boolean,
     onOneTapBuild: (() -> Unit)? = null,
+    onMyApks: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -605,6 +611,12 @@ private fun HomeActions(
                     DropdownMenuItem(
                         text = { Text(stringResource(Res.string.one_tap_build_title)) },
                         onClick = { menuOpen = false; onOneTapBuild() },
+                    )
+                }
+                if (onMyApks != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.my_apks_title)) },
+                        onClick = { menuOpen = false; onMyApks() },
                     )
                 }
                 if (onClone != null) {
@@ -1335,6 +1347,7 @@ private fun WideProjectsHome(
     onNewProject: () -> Unit,
     onImportProject: (() -> Unit)?,
     onOneTapBuild: (() -> Unit)? = null,
+    onMyApks: (() -> Unit)? = null,
     onCloneRepository: (() -> Unit)?,
     onExportProject: ((ProjectInfo) -> Unit)?,
     onRequestDelete: ((ProjectInfo) -> Unit)?,
@@ -1388,6 +1401,9 @@ private fun WideProjectsHome(
                     }
                     if (onOneTapBuild != null) {
                         HeaderButton(CaSymbols.playArrow, stringResource(Res.string.one_tap_build_title), primary = false, iconOnly = compactActions, onClick = onOneTapBuild)
+                    }
+                    if (onMyApks != null) {
+                        HeaderButton(CaSymbols.phoneAndroid, stringResource(Res.string.my_apks_title), primary = false, iconOnly = compactActions, onClick = onMyApks)
                     }
                     if (onCloneRepository != null) {
                         HeaderButton(CaSymbols.forkRight, stringResource(Res.string.home_clone_repository), primary = false, iconOnly = compactActions, onClick = onCloneRepository)

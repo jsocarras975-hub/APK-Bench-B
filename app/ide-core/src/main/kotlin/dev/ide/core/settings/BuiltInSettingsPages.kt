@@ -74,6 +74,8 @@ object BuiltInSettingsPages {
      *  notification permission the isolated build process needs. Handled UI-side (needs the platform permission
      *  launcher) — the SettingsScreen mirrors this key; there's no engine-side effect here. */
     const val BUILD_NOTIFICATIONS = "buildNotifications"
+    /** Pre-fetch the open project's libraries into the shared dependency cache (Build Runtime page). */
+    const val DOWNLOAD_DEPS = "downloadDeps"
 
     /** IntSlider key on the [BUILD_RUNTIME] page: the heap (MB) the on-device R8 (release/minify) pass runs
      *  with in a forked VM — larger than the app's own heap cap. Read by `ForkedR8Shrinker` (:ide-android),

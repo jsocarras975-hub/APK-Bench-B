@@ -230,6 +230,56 @@ data class UiOneTapBuild(
     val error: String? = null,
     /** True when a release build stopped because no signing key exists yet — route to keystore create. */
     val needsKeystore: Boolean = false,
+    /** What the pre-flight check of the extracted project found (blocking problems, warnings, notes). */
+    val preflight: List<UiPreflightIssue> = emptyList(),
+)
+
+/** One finding from the pre-flight check of an extracted project, in plain words. */
+data class UiPreflightIssue(
+    /** True when the finding stops the build unless the user chooses "Build anyway". */
+    val blocking: Boolean,
+    val message: String,
+)
+
+/** One APK a one-tap build produced, as the "My APKs" list shows it. */
+data class UiBuiltApk(
+    /** Absolute path of the built APK file. */
+    val path: String,
+    val projectName: String,
+    val versionName: String,
+    /** The build date as the user reads it ("29 Nov 2026"). */
+    val dateText: String,
+    val sizeBytes: Long,
+)
+
+/** One permission an APK asks for, with a one-line plain-English explanation. */
+data class UiApkPermission(
+    val name: String,
+    val explanation: String,
+)
+
+/** One part of an APK's size, in plain words ("App code", "Resources", …). */
+data class UiApkSizePart(
+    val label: String,
+    val bytes: Long,
+)
+
+/** What the APK inspector read from an APK: identity, permissions, size breakdown, libraries inside. */
+data class UiApkInfo(
+    val fileName: String,
+    val packageName: String,
+    val versionName: String,
+    val versionCode: Long,
+    val minSdk: Int,
+    val targetSdk: Int,
+    val permissions: List<UiApkPermission> = emptyList(),
+    val sizeParts: List<UiApkSizePart> = emptyList(),
+    val totalBytes: Long = 0L,
+    /** Native libraries, as `libfoo.so (arm64-v8a)`. */
+    val nativeLibraries: List<String> = emptyList(),
+    /** Kotlin modules found (`META-INF/*.kotlin_module`), without the extension. */
+    val kotlinModules: List<String> = emptyList(),
+    val dexCount: Int = 0,
 )
 
 // ---- Projects Store DTOs ----
