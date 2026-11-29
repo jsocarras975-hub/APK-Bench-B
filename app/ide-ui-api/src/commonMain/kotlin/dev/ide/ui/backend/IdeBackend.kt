@@ -211,6 +211,24 @@ data class UiProjectArchive(val projects: List<UiArchiveProject>, val error: Str
 /** One project inside a [UiProjectArchive]: its unpacked [path], where it sat in the zip, and what it is. */
 data class UiArchiveProject(val path: String, val relativePath: String, val kind: UiProjectFolderKind)
 
+/**
+ * What the one-tap zip → APK chain did ([ProjectService.buildZipToApk]). [choices] is non-empty only when
+ * the zip held several projects and none was chosen yet; [error] is set when the chain stopped before a
+ * build started. When a build started, [taskId]/[taskLabel] name it, [installsApp] says whether it installs
+ * the app on this device once built, and [notes] are what the importer could not fully read from the build
+ * scripts (skipped plugins, unmodelled blocks) — shown in plain words, never a dead end.
+ */
+data class UiOneTapBuild(
+    val projectName: String = "",
+    val projectRootPath: String = "",
+    val taskId: String = "",
+    val taskLabel: String = "",
+    val installsApp: Boolean = false,
+    val notes: List<String> = emptyList(),
+    val choices: List<UiArchiveProject> = emptyList(),
+    val error: String? = null,
+)
+
 // ---- Projects Store DTOs ----
 
 /**

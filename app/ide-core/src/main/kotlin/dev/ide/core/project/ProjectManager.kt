@@ -130,6 +130,29 @@ enum class ImportableKind {
 }
 
 /**
+ * What the one-tap zip → APK chain ([ProjectManager.buildZipToApk]) did, in the order the user saw it. The
+ * build itself runs asynchronously once started, like every other Run: [taskId] names the task that was
+ * started, and its progress streams through the engine's build state (see
+ * [dev.ide.core.services.BuildService]). [choices] is non-empty only when the zip held several projects and
+ * none was chosen yet; [error] is non-null when the chain stopped before a build started. [engine] is the
+ * opened project, for the backend to make active — it never crosses the UI boundary (the UI sees the
+ * neutral `UiOneTapBuild` instead).
+ */
+data class ZipBuildStart(
+    val projectName: String = "",
+    val projectRootPath: String = "",
+    val taskId: String = "",
+    val taskLabel: String = "",
+    /** True when the started task installs the app on this device once built (an `androidRun:` task). */
+    val installsApp: Boolean = false,
+    /** What the importer could not fully read from the build scripts (skipped plugins, unmodelled blocks). */
+    val notes: List<String> = emptyList(),
+    val choices: List<ProjectArchives.Found> = emptyList(),
+    val error: String? = null,
+    internal val engine: IdeServices? = null,
+)
+
+/**
  * Owns the on-disk set of projects (one workspace dir per project under [projectsRoot]) and the
  * app-global preferences file (onboarding flag, and similar). Creates/opens projects into a fresh
  * [IdeServices]; the host (desktop or on-device) injects the SDK, language level, and Android tool ports
@@ -602,6 +625,72 @@ class ProjectManager private constructor(
         } finally {
             if (staged) discardProjectArchive()
         }
+    }
+
+    /**
+     * One tap, zip → APK: unpack [archivePath], import the project inside it, and start building it — the
+     * same chain the picker + editor + Run button run, without opening the editor. A zip holding several
+     * projects returns them as [ZipBuildStart.choices] instead of guessing; call again with
+     * [chosenRelativePath] set to the chosen project's path inside the zip. Returns [ZipBuildStart.error]
+     * when the chain stopped before a build started (not a zip, no project in it, nothing buildable in it).
+     *
+     * The build is started, not awaited: the engine's build state streams its progress, and an `androidRun:`
+     * task installs + launches the app on success (the OS shows its own install confirmation). A project
+     * with no Android app module still builds what it has — an `assemble:` or `build:` task — and reports
+     * [ZipBuildStart.installsApp] false, so the caller can say the APK was built but not installed.
+     *
+     * The project IS opened as an engine (import swaps it in, as the picker import does); only the editor
+     * screen stays closed. That is also why this works for a project never opened in the editor: the build
+     * runs against the opened engine through the same runner the Run screen uses, in-process or the `:build`
+     * daemon, whichever the host chose for it. Callers run this off the main thread, as with the other
+     * import methods here.
+     */
+    fun buildZipToApk(archivePath: String, chosenRelativePath: String? = null): ZipBuildStart {
+        val contents = runCatching { extractProjectArchive(archivePath) }.getOrElse { e ->
+            return ZipBuildStart(error = e.message ?: "Couldn't unpack the archive.")
+        } ?: return ZipBuildStart(error = "That file isn't a project zip.")
+        val found = contents.projects
+        if (found.isEmpty()) return ZipBuildStart(error = "No project was found in that zip.")
+        val chosen = when {
+            chosenRelativePath != null -> found.firstOrNull { it.relativePath == chosenRelativePath }
+                ?: return ZipBuildStart(error = "The chosen project is no longer in the archive.")
+            found.size == 1 -> found[0]
+            else -> return ZipBuildStart(choices = found)
+        }
+        val services = importProjectFolder(chosen.path)
+            ?: return ZipBuildStart(error = "That folder isn't a CodeAssist or Gradle project.")
+        val notes = runCatching { services.compatibilityNotes() }.getOrDefault(emptyList())
+        val tasks = runCatching { services.build.runTasks() }.getOrDefault(emptyList())
+        // The default Run would take the first task of any kind — a console module's `run:` before an
+        // Android app's — so pick the Android task explicitly: install + launch first, then assemble.
+        val task = tasks.firstOrNull { it.id.startsWith("androidRun:") }
+            ?: tasks.firstOrNull { it.id.startsWith("assemble:") }
+            ?: tasks.firstOrNull { it.id.startsWith("build:") }
+            ?: return ZipBuildStart(
+                projectName = services.projectDisplayName(),
+                projectRootPath = services.workspaceRoot.toString(),
+                notes = notes,
+                error = "Imported, but nothing in this project can be built into an app.",
+                engine = services,
+            )
+        runCatching { services.build.runTask(task.id) }.onFailure { e ->
+            return ZipBuildStart(
+                projectName = services.projectDisplayName(),
+                projectRootPath = services.workspaceRoot.toString(),
+                notes = notes,
+                error = "Imported, but the build wouldn't start: ${e.message ?: e.javaClass.simpleName}",
+                engine = services,
+            )
+        }
+        return ZipBuildStart(
+            projectName = services.projectDisplayName(),
+            projectRootPath = services.workspaceRoot.toString(),
+            taskId = task.id,
+            taskLabel = task.label,
+            installsApp = task.id.startsWith("androidRun:"),
+            notes = notes,
+            engine = services,
+        )
     }
 
     /**

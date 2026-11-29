@@ -212,6 +212,8 @@ fun ProjectsHomeScreen(
     /** Give a project a new display name. Null hides Rename (a host that can't write the model). */
     onRenameProject: ((ProjectInfo, String) -> Unit)? = null,
     onImportProject: (() -> Unit)? = null,
+    /** Open the one-tap zip → APK screen. Null hides the entry (a host with no file picker). */
+    onOneTapBuild: (() -> Unit)? = null,
     onCloneRepository: (() -> Unit)? = null,
     onExportProject: ((ProjectInfo) -> Unit)? = null,
     onBackup: (() -> Unit)? = null,
@@ -304,6 +306,7 @@ fun ProjectsHomeScreen(
             onOpen = onOpen,
             onNewProject = onNewProject,
             onImportProject = onImportProject,
+            onOneTapBuild = onOneTapBuild,
             onCloneRepository = onCloneRepository,
             onExportProject = onExportProject,
             onRequestDelete = onDeleteProject?.let { { project: ProjectInfo -> pendingDelete = project } },
@@ -362,6 +365,7 @@ fun ProjectsHomeScreen(
                     // row that cannot do anything.
                     onImportProject = onImportProject ?: {},
                     canImport = onImportProject != null,
+                    onOneTapBuild = onOneTapBuild,
                 )
             }
             if (onJoinDiscord != null) {
@@ -579,6 +583,7 @@ private fun HomeActions(
     onClone: (() -> Unit)?,
     onImportProject: () -> Unit,
     canImport: Boolean,
+    onOneTapBuild: (() -> Unit)? = null,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     Row(
@@ -602,6 +607,12 @@ private fun HomeActions(
                     DropdownMenuItem(
                         text = { Text(stringResource(Res.string.home_import_project)) },
                         onClick = { menuOpen = false; onImportProject() },
+                    )
+                }
+                if (onOneTapBuild != null) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(Res.string.one_tap_build_title)) },
+                        onClick = { menuOpen = false; onOneTapBuild() },
                     )
                 }
                 if (onClone != null) {
@@ -1365,6 +1376,7 @@ private fun WideProjectsHome(
     onOpen: (ProjectInfo) -> Unit,
     onNewProject: () -> Unit,
     onImportProject: (() -> Unit)?,
+    onOneTapBuild: (() -> Unit)? = null,
     onCloneRepository: (() -> Unit)?,
     onExportProject: ((ProjectInfo) -> Unit)?,
     onRequestDelete: ((ProjectInfo) -> Unit)?,
@@ -1416,6 +1428,9 @@ private fun WideProjectsHome(
                     )
                     if (onImportProject != null) {
                         HeaderButton(CaSymbols.folderOpen, stringResource(Res.string.home_import_project), primary = false, iconOnly = compactActions, onClick = onImportProject)
+                    }
+                    if (onOneTapBuild != null) {
+                        HeaderButton(CaSymbols.playArrow, stringResource(Res.string.one_tap_build_title), primary = false, iconOnly = compactActions, onClick = onOneTapBuild)
                     }
                     if (onCloneRepository != null) {
                         HeaderButton(CaSymbols.forkRight, stringResource(Res.string.home_clone_repository), primary = false, iconOnly = compactActions, onClick = onCloneRepository)

@@ -32,6 +32,7 @@ import dev.ide.ui.backend.UiProjectIcon
 import dev.ide.ui.backend.UiProjectPlugin
 import dev.ide.ui.backend.UiProjectPluginCheck
 import dev.ide.ui.backend.UiProjectPluginState
+import dev.ide.ui.backend.UiOneTapBuild
 import dev.ide.ui.backend.UiOpenTab
 import dev.ide.ui.backend.UiOpenTabs
 import dev.ide.ui.backend.UiConvertResult
@@ -444,6 +445,31 @@ internal class ProjectBackend(
             } catch (e: Exception) {
                 log.error("Couldn't unpack the archive at $archivePath", e)
                 UiProjectArchive(emptyList(), e.message ?: "Couldn't unpack the archive")
+            }
+        }
+    }
+
+    override suspend fun buildZipToApk(archivePath: String, chosenRelativePath: String?): UiOneTapBuild {
+        val mgr = ctx.manager ?: return UiOneTapBuild(error = "One-tap build is not supported by this backend")
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val start = mgr.buildZipToApk(archivePath, chosenRelativePath)
+                // The import opened the project as an engine; make it the active one, as the picker import
+                // does, so the build state the UI watches follows this project, not the previous one.
+                start.engine?.let { ctx.swapEngine(it) }
+                UiOneTapBuild(
+                    projectName = start.projectName,
+                    projectRootPath = start.projectRootPath,
+                    taskId = start.taskId,
+                    taskLabel = start.taskLabel,
+                    installsApp = start.installsApp,
+                    notes = start.notes,
+                    choices = start.choices.map { UiArchiveProject(it.path.toString(), it.relativePath, it.kind.toUi()) },
+                    error = start.error,
+                )
+            }.getOrElse { e ->
+                log.error("One-tap build failed for $archivePath", e)
+                UiOneTapBuild(error = e.message ?: "One-tap build failed")
             }
         }
     }

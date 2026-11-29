@@ -966,6 +966,16 @@ interface ProjectService {
      */
     suspend fun extractProjectArchive(archivePath: String): UiProjectArchive? = null
 
+    /**
+     * One tap, zip → APK: unpack [archivePath], import the project inside it, and start building it, without
+     * opening the editor. A zip holding several projects answers with [UiOneTapBuild.choices] instead of
+     * guessing; call again with [chosenRelativePath] set to the chosen project's path inside the zip.
+     * [UiOneTapBuild.error] is set when the chain stopped before a build started. A started build streams
+     * through [BuildService.buildState] like any other Run.
+     */
+    suspend fun buildZipToApk(archivePath: String, chosenRelativePath: String? = null): UiOneTapBuild =
+        UiOneTapBuild(error = "One-tap build is not supported by this backend")
+
     /** Drop what [extractProjectArchive] unpacked, when its import is abandoned. */
     suspend fun discardProjectArchive() {}
 

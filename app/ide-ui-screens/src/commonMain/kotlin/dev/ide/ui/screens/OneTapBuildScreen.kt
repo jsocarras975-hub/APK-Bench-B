@@ -1,0 +1,353 @@
+package dev.ide.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import dev.ide.ui.backend.FileActions
+import dev.ide.ui.backend.IdeBackend
+import dev.ide.ui.backend.RunStatus
+import dev.ide.ui.backend.UiOneTapBuild
+import dev.ide.ui.backend.UiSeverity
+import dev.ide.ui.components.CircularProgressIndicator
+import dev.ide.ui.components.IconButtonCa
+import dev.ide.ui.components.PrimaryActionButton
+import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.one_tap_back
+import dev.ide.ui.generated.resources.one_tap_build_failed
+import dev.ide.ui.generated.resources.one_tap_build_stopped
+import dev.ide.ui.generated.resources.one_tap_build_subtitle
+import dev.ide.ui.generated.resources.one_tap_build_title
+import dev.ide.ui.generated.resources.one_tap_built_no_install
+import dev.ide.ui.generated.resources.one_tap_done
+import dev.ide.ui.generated.resources.one_tap_hide_log
+import dev.ide.ui.generated.resources.one_tap_install_prompt
+import dev.ide.ui.generated.resources.one_tap_installed
+import dev.ide.ui.generated.resources.one_tap_no_picker
+import dev.ide.ui.generated.resources.one_tap_notes_intro
+import dev.ide.ui.generated.resources.one_tap_notes_title
+import dev.ide.ui.generated.resources.one_tap_open_project
+import dev.ide.ui.generated.resources.one_tap_pick_zip
+import dev.ide.ui.generated.resources.one_tap_show_log
+import dev.ide.ui.generated.resources.one_tap_step_build
+import dev.ide.ui.generated.resources.one_tap_step_import
+import dev.ide.ui.generated.resources.one_tap_step_install
+import dev.ide.ui.generated.resources.one_tap_step_unzip
+import dev.ide.ui.generated.resources.one_tap_stop_build
+import dev.ide.ui.generated.resources.one_tap_try_again
+import dev.ide.ui.icons.CaIcons
+import dev.ide.ui.icons.CaSymbols
+import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
+
+/** Where the one-tap flow stands. [Working] is the single backend call that unzips and imports; [Building]
+ *  watches the engine's build state until it succeeds or fails. */
+private enum class OneTapPhase { Idle, Working, Building, Done, Failed }
+
+/**
+ * One tap, zip → APK: pick a project `.zip`, watch it unzip, import and build, and install the app — without
+ * opening the editor. The chain itself lives in `:ide-core` (`ProjectManager.buildZipToApk`, reached here
+ * through `IdeBackend.projects`); this screen only drives it and shows what it reports.
+ *
+ * A zip holding several projects asks which one (the picker's own chooser dialog); a Gradle project's import
+ * notes — skipped plugins, build-script parts that were read rather than run — are shown in plain words
+ * under the progress, never as a dead end. On failure the raw log stays one tap away (the plain-language
+ * explainer is a separate, later piece of work).
+ *
+ * Leaving this screen never stops a build in progress: it keeps running, and returning here shows its state.
+ */
+@Composable
+fun OneTapBuildScreen(
+    backend: IdeBackend,
+    fileActions: FileActions,
+    onBack: () -> Unit,
+    onOpenProject: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val build by backend.build.buildState.collectAsState()
+    var phase by remember { mutableStateOf(OneTapPhase.Idle) }
+    var pickedPath by remember { mutableStateOf<String?>(null) }
+    var result by remember { mutableStateOf<UiOneTapBuild?>(null) }
+    var errorText by remember { mutableStateOf<String?>(null) }
+    var noPicker by remember { mutableStateOf(false) }
+    var showLog by remember { mutableStateOf(false) }
+
+    // The build runs asynchronously once started; its end arrives here through the build state.
+    LaunchedEffect(build.status, phase) {
+        if (phase == OneTapPhase.Building) {
+            when (build.status) {
+                RunStatus.Succeeded -> phase = OneTapPhase.Done
+                RunStatus.Failed -> phase = OneTapPhase.Failed
+                else -> {}
+            }
+        }
+    }
+    // The installer reports into the build log, so an install that already landed reads as landed.
+    val installed = build.log.any { it.message.startsWith("Installed ") }
+    val started = result?.taskId?.isNotEmpty() == true
+
+    fun startBuild(archivePath: String, chosenRelativePath: String? = null) {
+        pickedPath = archivePath
+        errorText = null
+        noPicker = false
+        phase = OneTapPhase.Working
+        scope.launch {
+            val r = backend.projects.buildZipToApk(archivePath, chosenRelativePath)
+            result = r
+            when {
+                r.choices.isNotEmpty() -> phase = OneTapPhase.Idle
+                r.error != null -> {
+                    errorText = r.error
+                    phase = OneTapPhase.Failed
+                }
+                r.taskId.isEmpty() -> {
+                    errorText = "The build did not start."
+                    phase = OneTapPhase.Failed
+                }
+                else -> phase = OneTapPhase.Building
+            }
+        }
+    }
+
+    fun pickZip() {
+        if (!fileActions.canPickFile) {
+            noPicker = true
+            phase = OneTapPhase.Failed
+            return
+        }
+        fileActions.pickFile(listOf("zip")) { path ->
+            if (path.isNullOrBlank()) return@pickFile
+            startBuild(path)
+        }
+    }
+
+    fun reset() {
+        phase = OneTapPhase.Idle
+        pickedPath = null
+        result = null
+        errorText = null
+        noPicker = false
+        showLog = false
+    }
+
+    Column(
+        modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButtonCa(CaIcons.arrowLeft, stringResource(Res.string.one_tap_back), onBack)
+            Text(
+                stringResource(Res.string.one_tap_build_title),
+                style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f).padding(start = 8.dp),
+            )
+        }
+        Text(
+            stringResource(Res.string.one_tap_build_subtitle),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (phase == OneTapPhase.Idle && result?.choices.isNullOrEmpty()) {
+            Spacer(Modifier.size(8.dp))
+            PrimaryActionButton(
+                label = stringResource(Res.string.one_tap_pick_zip),
+                glyph = CaSymbols.playArrow,
+                onClick = ::pickZip,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            pickedPath?.let {
+                Text(
+                    it.substringAfterLast('/'),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                )
+            }
+        }
+
+        if (phase == OneTapPhase.Working || phase == OneTapPhase.Building || phase == OneTapPhase.Done || (phase == OneTapPhase.Failed && started)) {
+            val buildDone = phase == OneTapPhase.Done || (phase == OneTapPhase.Failed && started)
+            StepRow(
+                label = stringResource(Res.string.one_tap_step_unzip),
+                done = phase == OneTapPhase.Building || buildDone,
+                active = phase == OneTapPhase.Working,
+            )
+            StepRow(
+                label = stringResource(Res.string.one_tap_step_import),
+                done = phase == OneTapPhase.Building || buildDone,
+                active = false,
+            )
+            StepRow(
+                label = stringResource(Res.string.one_tap_step_build) +
+                    (result?.taskLabel?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: ""),
+                done = buildDone,
+                active = phase == OneTapPhase.Building,
+            )
+            StepRow(
+                label = stringResource(Res.string.one_tap_step_install),
+                done = installed,
+                active = phase == OneTapPhase.Done && (result?.installsApp == true) && !installed,
+            )
+            if (phase == OneTapPhase.Working || phase == OneTapPhase.Building) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(Modifier.size(20.dp))
+                    Text(
+                        build.log.lastOrNull()?.message ?: "",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+            if (phase == OneTapPhase.Building) {
+                OutlinedButton(onClick = { backend.build.stopBuild() }) {
+                    Text(stringResource(Res.string.one_tap_stop_build))
+                }
+            }
+        }
+
+        // Import notes, in plain words: what the importer could not fully read. Shown whenever the import
+        // produced any, whatever the build did afterwards.
+        val notes = result?.notes.orEmpty()
+        if (notes.isNotEmpty()) {
+            Text(
+                stringResource(Res.string.one_tap_notes_title),
+                style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                stringResource(Res.string.one_tap_notes_intro),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            for (note in notes) {
+                Text("• $note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        if (phase == OneTapPhase.Done) {
+            val r = result
+            Text(
+                when {
+                    installed -> stringResource(Res.string.one_tap_installed)
+                    r?.installsApp == true -> stringResource(Res.string.one_tap_install_prompt)
+                    else -> stringResource(Res.string.one_tap_built_no_install)
+                },
+                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = onOpenProject) { Text(stringResource(Res.string.one_tap_open_project)) }
+                OutlinedButton(onClick = onBack) { Text(stringResource(Res.string.one_tap_done)) }
+            }
+        }
+
+        if (phase == OneTapPhase.Failed) {
+            val headline = when {
+                noPicker -> stringResource(Res.string.one_tap_no_picker)
+                build.stopped -> stringResource(Res.string.one_tap_build_stopped)
+                else -> stringResource(Res.string.one_tap_build_failed)
+            }
+            Text(
+                headline,
+                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.error,
+            )
+            errorText?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            val errors = build.diagnostics.filter { it.severity == UiSeverity.Error }.take(3)
+            for (d in errors) {
+                Text(
+                    d.message + (d.file?.let { " — $it" + (if (d.line > 0) ":${d.line}" else "") } ?: ""),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (build.log.isNotEmpty()) {
+                TextButton(onClick = { showLog = !showLog }) {
+                    Text(stringResource(if (showLog) Res.string.one_tap_hide_log else Res.string.one_tap_show_log))
+                }
+                if (showLog) {
+                    SelectionContainer {
+                        Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                            for (line in build.log.takeLast(120)) {
+                                Text(
+                                    line.message,
+                                    style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(onClick = ::reset) { Text(stringResource(Res.string.one_tap_try_again)) }
+                if (!result?.projectRootPath.isNullOrBlank()) {
+                    Button(onClick = onOpenProject) { Text(stringResource(Res.string.one_tap_open_project)) }
+                }
+            }
+        }
+    }
+
+    // A zip holding several projects: ask which one, then run the chain again with that choice.
+    val choices = result?.choices.orEmpty()
+    ArchiveProjectDialog(
+        projects = choices.ifEmpty { null },
+        onPick = { chosen ->
+            val archive = pickedPath ?: return@ArchiveProjectDialog
+            result = null
+            startBuild(archive, chosen.relativePath)
+        },
+        onDismiss = {
+            result = null
+            scope.launch { backend.projects.discardProjectArchive() }
+        },
+    )
+}
+
+@Composable
+private fun StepRow(label: String, done: Boolean, active: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(
+            when {
+                done -> "✓"
+                active -> "…"
+                else -> "•"
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (done || active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
+        )
+    }
+}

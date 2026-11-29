@@ -908,6 +908,11 @@ class CodeAssistAppState(
         screen = Screen.CreateProject
     }
 
+    /** Open the one-tap zip → APK screen from Home. Back returns to the project picker. */
+    fun openOneTapBuild() {
+        screen = Screen.OneTapBuild
+    }
+
     /** Create a project backup zip and hand it to the host's share/save sheet. */
     suspend fun backupAndShare() {
         backend.projects.backupProjects()?.let { fileActions.share(it) }
