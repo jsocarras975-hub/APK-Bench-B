@@ -550,8 +550,8 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
     /** A byte count in the size a person reads ("312 MB", "840 KB"). */
     private fun formatCacheBytes(bytes: Long): String = when {
         bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> "${(bytes / 1024.0 * 10).let { kotlin.math.roundToInt(it) } / 10.0} KB"
-        else -> "${(bytes / (1024.0 * 1024.0) * 10).let { kotlin.math.roundToInt(it) } / 10.0} MB"
+        bytes < 1024 * 1024 -> "${(bytes / 1024.0 * 10).let { it.roundToInt() } / 10.0} KB"
+        else -> "${(bytes / (1024.0 * 1024.0) * 10).let { it.roundToInt() } / 10.0} MB"
     }
 
     private fun buildRuntimeControls(page: SettingsPage): List<UiSettingControl> {
