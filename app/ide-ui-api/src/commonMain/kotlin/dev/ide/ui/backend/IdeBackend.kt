@@ -217,6 +217,7 @@ data class UiArchiveProject(val path: String, val relativePath: String, val kind
  * build started. When a build started, [taskId]/[taskLabel] name it, [installsApp] says whether it installs
  * the app on this device once built, and [notes] are what the importer could not fully read from the build
  * scripts (skipped plugins, unmodelled blocks) — shown in plain words, never a dead end.
+ * [UiOneTapBuild.needsKeystore] is set when a release build stopped because no signing key exists yet.
  */
 data class UiOneTapBuild(
     val projectName: String = "",
@@ -227,6 +228,8 @@ data class UiOneTapBuild(
     val notes: List<String> = emptyList(),
     val choices: List<UiArchiveProject> = emptyList(),
     val error: String? = null,
+    /** True when a release build stopped because no signing key exists yet — route to keystore create. */
+    val needsKeystore: Boolean = false,
 )
 
 // ---- Projects Store DTOs ----

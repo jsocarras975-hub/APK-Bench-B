@@ -145,6 +145,7 @@ import dev.ide.ui.generated.resources.home_seg_updates
 import dev.ide.ui.generated.resources.home_your_projects
 import dev.ide.ui.generated.resources.import_gradle_subtitle
 import dev.ide.ui.generated.resources.import_gradle_title
+import dev.ide.ui.generated.resources.one_tap_build_title
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.icons.CaSymbols
 import dev.ide.ui.platform.localHourOfDay

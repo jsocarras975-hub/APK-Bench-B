@@ -696,6 +696,10 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="one_tap_open_project">Open project</string>
     <string name="one_tap_done">Done</string>
     <string name="one_tap_stop_build">Stop build</string>
+    <string name="one_tap_pick_release">Build a release APK</string>
+    <string name="one_tap_release_hint">A release APK is signed with your key and saved as a file — it is not installed on this phone.</string>
+    <string name="one_tap_create_keystore">Create a signing key</string>
+    <string name="one_tap_keystore_hint">After creating a key, pick the same .zip again to build the release.</string>
     <string name="home_clone_repository">Clone from Git</string>
     <string name="home_from_store">Start from a store template</string>
     <string name="home_seg_projects">Projects</string>
@@ -1815,6 +1819,10 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="keystore_import_password">Keystore password</string>
     <string name="keystore_import_alias">Key alias (blank = first)</string>
     <string name="keystore_import_key_password">Key password (blank = store password)</string>
+    <string name="keystore_export">Back up this keystore</string>
+    <string name="keystore_export_warning"><![CDATA[Anyone with this file and its password can sign apps as you. Save it somewhere safe — and never share it.]]></string>
+    <string name="keystore_export_save">Save a copy</string>
+    <string name="keystore_export_failed">Couldn't find %1$s to back up.</string>
 
     <!-- sdk (SdkManagerScreen) -->
     <string name="sdk_manager_title">SDK Manager</string>

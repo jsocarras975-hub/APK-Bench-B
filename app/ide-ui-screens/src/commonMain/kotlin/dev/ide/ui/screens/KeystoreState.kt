@@ -32,10 +32,23 @@ internal class KeystoreManagerState(
         reload()
     }
 
+    /** The name of the keystore whose backup failed to resolve (null once nothing failed). */
+    var exportFailed: String? by mutableStateOf(null)
+        private set
+
     fun delete(keystore: UiKeystore) {
         if (!backend.signing.deleteKeystore(keystore.id)) return
         lastDeleted = keystore.name
         reload()
+    }
+
+    /** Resolve [keystore]'s on-device file and hand its path to [onPath] (the host's Save As flow). */
+    fun exportPath(keystore: UiKeystore, onPath: (String) -> Unit) {
+        exportFailed = null
+        scope.launch {
+            val path = runCatching { backend.signing.keystoreFilePath(keystore.id) }.getOrNull()
+            if (path != null) onPath(path) else exportFailed = keystore.name
+        }
     }
 
     private fun reload() {

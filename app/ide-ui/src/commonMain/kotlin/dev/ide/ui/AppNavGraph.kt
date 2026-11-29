@@ -330,6 +330,7 @@ private fun AppRoute(
             fileActions = fileActions,
             onBack = { app.navigateTo(Screen.Projects) },
             onOpenProject = { app.enterEditor() },
+            onCreateKeystore = { app.openKeystoreCreate(Screen.OneTapBuild) },
         )
 
         Screen.ExportProject -> {
@@ -747,7 +748,7 @@ private fun AppRoute(
         Screen.KeystoreManager -> KeystoreManagerScreen(
             backend = state.backend,
             onBack = { app.navigateTo(app.keystoreReturn) },
-            onCreate = { app.navigateTo(Screen.KeystoreCreate) },
+            onCreate = { app.openKeystoreCreate() },
             onImport = app::openKeystoreImport,
             // Signing assignment is per-project: only offered when the manager was opened from a project
             // context (the editor's hub or a module's Signing tab), never from the picker's hub. So it stays
@@ -818,8 +819,8 @@ private fun AppRoute(
 
         Screen.KeystoreCreate -> KeystoreCreateScreen(
             backend = state.backend,
-            onBack = { app.navigateTo(Screen.KeystoreManager) },
-            onDone = { app.navigateTo(Screen.KeystoreManager) },
+            onBack = { app.navigateTo(app.keystoreCreateReturn) },
+            onDone = { app.navigateTo(app.keystoreCreateReturn) },
         )
 
         Screen.KeystoreImport -> {

@@ -62,6 +62,10 @@ import dev.ide.ui.generated.resources.one_tap_step_import
 import dev.ide.ui.generated.resources.one_tap_step_install
 import dev.ide.ui.generated.resources.one_tap_step_unzip
 import dev.ide.ui.generated.resources.one_tap_stop_build
+import dev.ide.ui.generated.resources.one_tap_pick_release
+import dev.ide.ui.generated.resources.one_tap_release_hint
+import dev.ide.ui.generated.resources.one_tap_create_keystore
+import dev.ide.ui.generated.resources.one_tap_keystore_hint
 import dev.ide.ui.generated.resources.one_tap_try_again
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.icons.CaSymbols
@@ -90,12 +94,16 @@ fun OneTapBuildScreen(
     fileActions: FileActions,
     onBack: () -> Unit,
     onOpenProject: () -> Unit,
+    /** A release build stopped for want of a signing key: send Juan to make his first one. */
+    onCreateKeystore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val build by backend.build.buildState.collectAsState()
     var phase by remember { mutableStateOf(OneTapPhase.Idle) }
     var pickedPath by remember { mutableStateOf<String?>(null) }
+    /** Whether the run in progress (or the last one) is a signed release build rather than a debug run. */
+    var releaseBuild by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<UiOneTapBuild?>(null) }
     var errorText by remember { mutableStateOf<String?>(null) }
     var noPicker by remember { mutableStateOf(false) }
@@ -115,13 +123,14 @@ fun OneTapBuildScreen(
     val installed = build.log.any { it.message.startsWith("Installed ") }
     val started = result?.taskId?.isNotEmpty() == true
 
-    fun startBuild(archivePath: String, chosenRelativePath: String? = null) {
+    fun startBuild(archivePath: String, chosenRelativePath: String? = null, release: Boolean = false) {
         pickedPath = archivePath
+        releaseBuild = release
         errorText = null
         noPicker = false
         phase = OneTapPhase.Working
         scope.launch {
-            val r = backend.projects.buildZipToApk(archivePath, chosenRelativePath)
+            val r = backend.projects.buildZipToApk(archivePath, chosenRelativePath, release)
             result = r
             when {
                 r.choices.isNotEmpty() -> phase = OneTapPhase.Idle
@@ -138,7 +147,7 @@ fun OneTapBuildScreen(
         }
     }
 
-    fun pickZip() {
+    fun pickZip(release: Boolean = false) {
         if (!fileActions.canPickFile) {
             noPicker = true
             phase = OneTapPhase.Failed
@@ -146,13 +155,14 @@ fun OneTapBuildScreen(
         }
         fileActions.pickFile(listOf("zip")) { path ->
             if (path.isNullOrBlank()) return@pickFile
-            startBuild(path)
+            startBuild(path, release = release)
         }
     }
 
     fun reset() {
         phase = OneTapPhase.Idle
         pickedPath = null
+        releaseBuild = false
         result = null
         errorText = null
         noPicker = false
@@ -182,8 +192,15 @@ fun OneTapBuildScreen(
             PrimaryActionButton(
                 label = stringResource(Res.string.one_tap_pick_zip),
                 glyph = CaSymbols.playArrow,
-                onClick = ::pickZip,
+                onClick = { pickZip(false) },
                 modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedButton(onClick = { pickZip(true) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(Res.string.one_tap_pick_release))
+            }
+            Text(
+                stringResource(Res.string.one_tap_release_hint),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
             )
             pickedPath?.let {
                 Text(
@@ -309,9 +326,18 @@ fun OneTapBuildScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedButton(onClick = ::reset) { Text(stringResource(Res.string.one_tap_try_again)) }
+                if (result?.needsKeystore == true) {
+                    Button(onClick = onCreateKeystore) { Text(stringResource(Res.string.one_tap_create_keystore)) }
+                }
                 if (!result?.projectRootPath.isNullOrBlank()) {
                     Button(onClick = onOpenProject) { Text(stringResource(Res.string.one_tap_open_project)) }
                 }
+            }
+            if (result?.needsKeystore == true) {
+                Text(
+                    stringResource(Res.string.one_tap_keystore_hint),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }
@@ -323,7 +349,7 @@ fun OneTapBuildScreen(
         onPick = { chosen ->
             val archive = pickedPath ?: return@ArchiveProjectDialog
             result = null
-            startBuild(archive, chosen.relativePath)
+            startBuild(archive, chosen.relativePath, releaseBuild)
         },
         onDismiss = {
             result = null

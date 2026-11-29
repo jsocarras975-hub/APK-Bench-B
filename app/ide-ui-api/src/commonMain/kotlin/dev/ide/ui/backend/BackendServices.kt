@@ -803,6 +803,10 @@ interface SigningService {
     /** Remove keystore [id] from the registry (and delete its file). */
     fun deleteKeystore(id: String): Boolean = false
 
+    /** The on-device file path of keystore [id], for handing it to the host's "Save As" export — null when
+     *  the id is unknown. The file itself stays password-protected; callers must warn before exporting it. */
+    suspend fun keystoreFilePath(id: String): String? = null
+
     /** The names of modules that produce a signed APK (android-app) — the modules whose signing is meaningful. */
     fun signableModules(): List<String> = emptyList()
 
@@ -971,9 +975,15 @@ interface ProjectService {
      * opening the editor. A zip holding several projects answers with [UiOneTapBuild.choices] instead of
      * guessing; call again with [chosenRelativePath] set to the chosen project's path inside the zip.
      * [UiOneTapBuild.error] is set when the chain stopped before a build started. A started build streams
-     * through [BuildService.buildState] like any other Run.
+     * through [BuildService.buildState] like any other Run. With [release] true the chain builds the
+     * release variant and signs it with the first registered keystore (assigning it to `release`); with no
+     * keystore at all it stops with [UiOneTapBuild.needsKeystore] instead of building unsigned.
      */
-    suspend fun buildZipToApk(archivePath: String, chosenRelativePath: String? = null): UiOneTapBuild =
+    suspend fun buildZipToApk(
+        archivePath: String,
+        chosenRelativePath: String? = null,
+        release: Boolean = false,
+    ): UiOneTapBuild =
         UiOneTapBuild(error = "One-tap build is not supported by this backend")
 
     /** Drop what [extractProjectArchive] unpacked, when its import is abandoned. */

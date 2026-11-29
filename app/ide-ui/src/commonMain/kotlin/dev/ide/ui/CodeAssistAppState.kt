@@ -706,11 +706,23 @@ class CodeAssistAppState(
         openSettingsPage(id)
     }
 
+    /** Where the keystore Create screen returns: its manager normally, or the one-tap build screen when
+     *  the release flow sent Juan there to make his first key. */
+    var keystoreCreateReturn: Screen by mutableStateOf(Screen.KeystoreManager)
+        private set
+
+    /** Open the keystore Create screen, remembering where Back/Done returns to. */
+    fun openKeystoreCreate(returnTo: Screen = Screen.KeystoreManager) {
+        keystoreCreateReturn = returnTo
+        screen = Screen.KeystoreCreate
+    }
+
     /** Open the Keystore Manager, remembering its Back destination and whether it was reached with a project
      *  open (which gates the per-project signing assignment row). */
     fun openKeystoreManager(returnTo: Screen, inProject: Boolean) {
         keystoreReturn = returnTo
         keystoreInProject = inProject
+        keystoreCreateReturn = Screen.KeystoreManager
         screen = Screen.KeystoreManager
     }
 
@@ -1603,8 +1615,10 @@ class CodeAssistAppState(
             // The first Learn community screen returns to where it was entered from (a lesson, the player).
             isCommunity(screen) -> exitCommunity()
 
-            // The keystore Create/Import sub-screens step back to their manager, not all the way out.
-            screen == Screen.KeystoreCreate || screen == Screen.KeystoreImport -> screen = Screen.KeystoreManager
+            // The keystore Create screen steps back to wherever sent Juan there (its manager, or the
+            // one-tap build screen); Import always steps back to its manager.
+            screen == Screen.KeystoreCreate -> screen = keystoreCreateReturn
+            screen == Screen.KeystoreImport -> screen = Screen.KeystoreManager
             // Plugins opened from Home's card goes back there, not up into the hub it is also a pane of.
             screen == Screen.Plugins && pluginsReturn != Screen.Hub -> {
                 val back = pluginsReturn

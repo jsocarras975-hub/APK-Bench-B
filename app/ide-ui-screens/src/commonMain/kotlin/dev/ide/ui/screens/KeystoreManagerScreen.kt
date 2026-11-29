@@ -79,6 +79,10 @@ import dev.ide.ui.generated.resources.keystore_section_title
 import dev.ide.ui.generated.resources.keystore_copy_fingerprint
 import dev.ide.ui.generated.resources.keystore_fingerprint_copied
 import dev.ide.ui.generated.resources.keystore_validity
+import dev.ide.ui.generated.resources.keystore_export
+import dev.ide.ui.generated.resources.keystore_export_failed
+import dev.ide.ui.generated.resources.keystore_export_save
+import dev.ide.ui.generated.resources.keystore_export_warning
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.theme.Ca
 import kotlinx.coroutines.delay
@@ -107,6 +111,9 @@ fun KeystoreManagerScreen(
         Column(Modifier.fillMaxSize().padding(innerPadding).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             state.lastDeleted?.let {
                 Text(stringResource(Res.string.keystore_deleted, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            }
+            state.exportFailed?.let {
+                Text(stringResource(Res.string.keystore_export_failed, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
             }
             KsCard {
                 Text(stringResource(Res.string.keystore_section_title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
@@ -144,7 +151,17 @@ fun KeystoreManagerScreen(
                     stringResource(Res.string.keystore_empty),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.outline, modifier = Modifier.padding(4.dp),
                 )
-                else -> state.keystores.forEach { ks -> KeystoreCard(ks) { state.delete(ks) } }
+                else -> state.keystores.forEach { ks ->
+                    KeystoreCard(
+                        ks,
+                        onDelete = { state.delete(ks) },
+                        // The host's Save As flow (MainActivity's ExportDocumentContract): the user picks
+                        // where the copy goes — Files, Drive, Downloads — and the bytes are copied there.
+                        onExport = if (fileActions.canExport) {
+                            { state.exportPath(ks) { path -> fileActions.exportFile(path) } }
+                        } else null,
+                    )
+                }
             }
         }
     }
@@ -200,7 +217,10 @@ fun KeystoreImportScreen(backend: IdeBackend, path: String, onBack: () -> Unit, 
 }
 
 @Composable
-internal fun KeystoreCard(ks: UiKeystore, onDelete: () -> Unit) {
+internal fun KeystoreCard(ks: UiKeystore, onDelete: () -> Unit, onExport: (() -> Unit)? = null) {
+    // Backing up is explicit and user-initiated: the button only opens this warning — the file leaves
+    // the app only when Juan taps "Save a copy" below it.
+    var confirmExport by remember { mutableStateOf(false) }
     KsCard {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Icon(CaIcons.key, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
@@ -208,7 +228,22 @@ internal fun KeystoreCard(ks: UiKeystore, onDelete: () -> Unit) {
                 Text(ks.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(stringResource(Res.string.keystore_row_subtitle, ks.fileName, ks.keyAlias), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.outline, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (onExport != null) {
+                IconButtonCa(CaIcons.share, stringResource(Res.string.keystore_export), { confirmExport = true }, boxSize = 30, iconSize = 15, tint = MaterialTheme.colorScheme.outline)
+            }
             IconButtonCa(CaIcons.close, stringResource(Res.string.delete), onDelete, boxSize = 30, iconSize = 15, tint = MaterialTheme.colorScheme.outline)
+        }
+        if (confirmExport) {
+            Spacer(Modifier.height(10.dp))
+            Text(stringResource(Res.string.keystore_export_warning), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KsButton(stringResource(Res.string.keystore_export_save), CaIcons.share, accent = true) {
+                    confirmExport = false
+                    onExport?.invoke()
+                }
+                KsButton(stringResource(Res.string.cancel), null, accent = false) { confirmExport = false }
+            }
         }
         val subject = ks.certSubject
         if (subject != null) {

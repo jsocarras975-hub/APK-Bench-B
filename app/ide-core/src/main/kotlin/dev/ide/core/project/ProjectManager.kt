@@ -53,6 +53,7 @@ import dev.ide.platform.settings.SettingsAccess
 import dev.ide.platform.settings.SettingsPage
 import dev.ide.platform.settings.SettingsScope
 import dev.ide.platform.settings.settingsKey
+import dev.ide.ui.backend.RunTaskOption
 import java.io.File
 import java.io.IOException
 import java.nio.file.FileVisitResult
@@ -149,6 +150,9 @@ data class ZipBuildStart(
     val notes: List<String> = emptyList(),
     val choices: List<ProjectArchives.Found> = emptyList(),
     val error: String? = null,
+    /** True when the chain stopped because a release build needs a signing key and none is registered
+     *  yet — the caller routes to the keystore create screen instead of treating it as a plain failure. */
+    val needsKeystore: Boolean = false,
     internal val engine: IdeServices? = null,
 )
 
@@ -639,13 +643,24 @@ class ProjectManager private constructor(
      * with no Android app module still builds what it has — an `assemble:` or `build:` task — and reports
      * [ZipBuildStart.installsApp] false, so the caller can say the APK was built but not installed.
      *
+     * With [release] true the chain builds the release variant instead (`assemble:<module>:release`) and
+     * signs it: the first registered keystore is assigned to the `release` build type of every android-app
+     * module that has none assigned yet, and the debug key is never used for it. With no keystore
+     * registered at all the chain stops before building and answers [ZipBuildStart.needsKeystore] — the
+     * caller routes to the keystore create screen, and the release is built on the next run, once a key
+     * exists. A project with no release variant answers with an error instead of silently building debug.
+     *
      * The project IS opened as an engine (import swaps it in, as the picker import does); only the editor
      * screen stays closed. That is also why this works for a project never opened in the editor: the build
      * runs against the opened engine through the same runner the Run screen uses, in-process or the `:build`
      * daemon, whichever the host chose for it. Callers run this off the main thread, as with the other
      * import methods here.
-     */
-    fun buildZipToApk(archivePath: String, chosenRelativePath: String? = null): ZipBuildStart {
+ */
+    fun buildZipToApk(
+        archivePath: String,
+        chosenRelativePath: String? = null,
+        release: Boolean = false,
+    ): ZipBuildStart {
         val contents = runCatching { extractProjectArchive(archivePath) }.getOrElse { e ->
             return ZipBuildStart(error = e.message ?: "Couldn't unpack the archive.")
         } ?: return ZipBuildStart(error = "That file isn't a project zip.")
@@ -663,16 +678,67 @@ class ProjectManager private constructor(
         val tasks = runCatching { services.build.runTasks() }.getOrDefault(emptyList())
         // The default Run would take the first task of any kind — a console module's `run:` before an
         // Android app's — so pick the Android task explicitly: install + launch first, then assemble.
-        val task = tasks.firstOrNull { it.id.startsWith("androidRun:") }
-            ?: tasks.firstOrNull { it.id.startsWith("assemble:") }
-            ?: tasks.firstOrNull { it.id.startsWith("build:") }
-            ?: return ZipBuildStart(
-                projectName = services.projectDisplayName(),
-                projectRootPath = services.workspaceRoot.toString(),
-                notes = notes,
-                error = "Imported, but nothing in this project can be built into an app.",
-                engine = services,
-            )
+        // A release build instead assembles the release variant: on a phone the Run list hides plain
+        // assemble tasks (Run covers them), so a release assemble may not be listed even though the
+        // pipeline runs it fine — then build the id directly from the first android-app module.
+        val task = if (release) {
+            tasks.firstOrNull {
+                it.id.startsWith("assemble:") && it.id.substringAfterLast(':').endsWith("release", ignoreCase = true)
+            } ?: runCatching { services.signing.signableModules() }.getOrNull()?.firstOrNull()
+                ?.let { moduleName ->
+                    RunTaskOption("assemble:$moduleName:release", "assembleRelease · $moduleName", "android")
+                }
+                ?: return ZipBuildStart(
+                    projectName = services.projectDisplayName(),
+                    projectRootPath = services.workspaceRoot.toString(),
+                    notes = notes,
+                    error = "This project has no release build — it only has a debug build.",
+                    engine = services,
+                )
+        } else {
+            tasks.firstOrNull { it.id.startsWith("androidRun:") }
+                ?: tasks.firstOrNull { it.id.startsWith("assemble:") }
+                ?: tasks.firstOrNull { it.id.startsWith("build:") }
+                ?: return ZipBuildStart(
+                    projectName = services.projectDisplayName(),
+                    projectRootPath = services.workspaceRoot.toString(),
+                    notes = notes,
+                    error = "Imported, but nothing in this project can be built into an app.",
+                    engine = services,
+                )
+        }
+        // Release signing, before anything starts building: the first registered keystore signs the
+        // release build type of every android-app module that has none assigned yet (an existing
+        // assignment is never overwritten). With no keystore at all the chain stops here — the caller
+        // routes to the keystore create screen instead of building an unsigned release.
+        val allNotes = notes.toMutableList()
+        if (release) {
+            val keystores = runCatching { services.signing.keystores() }.getOrDefault(emptyList())
+            if (keystores.isEmpty()) {
+                return ZipBuildStart(
+                    projectName = services.projectDisplayName(),
+                    projectRootPath = services.workspaceRoot.toString(),
+                    notes = notes,
+                    needsKeystore = true,
+                    error = "A release APK needs a signing key, and there isn't one yet.",
+                    engine = services,
+                )
+            }
+            val keystoreId = keystores.first().id
+            val modules = runCatching { services.signing.signableModules() }.getOrDefault(emptyList())
+            for (moduleName in modules) {
+                val assigned = runCatching { services.signing.signingAssignments(moduleName) }.getOrNull()
+                    ?.assignments?.firstOrNull { it.buildType == "release" }?.keystoreId
+                if (assigned == null) {
+                    val result = runCatching {
+                        services.signing.assignSigning(moduleName, "release", keystoreId)
+                    }.getOrNull()
+                    if (result != null && !result.success) {
+                        allNotes += "Couldn't set the release key for $moduleName: ${result.message}"
+                    }
+                }
+            }
+        }
         runCatching { services.build.runTask(task.id) }.onFailure { e ->
             return ZipBuildStart(
                 projectName = services.projectDisplayName(),
@@ -688,7 +754,7 @@ class ProjectManager private constructor(
             taskId = task.id,
             taskLabel = task.label,
             installsApp = task.id.startsWith("androidRun:"),
-            notes = notes,
+            notes = allNotes,
             engine = services,
         )
     }

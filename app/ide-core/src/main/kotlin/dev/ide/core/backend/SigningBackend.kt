@@ -43,6 +43,10 @@ internal class SigningBackend(private val ctx: BackendContext) : SigningService 
 
     override fun deleteKeystore(id: String): Boolean = ctx.keystoreRegistry?.let { KeystoreRegistryOps.deleteKeystore(it, id) } ?: false
 
+    override suspend fun keystoreFilePath(id: String): String? = withContext(Dispatchers.IO) {
+        ctx.keystoreRegistry?.get(id)?.file
+    }
+
     override fun signableModules(): List<String> = ctx.servicesOrNull?.signing?.signableModules() ?: emptyList()
 
     override suspend fun signingAssignments(moduleName: String): UiSigningAssignments? =

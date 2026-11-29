@@ -449,11 +449,15 @@ internal class ProjectBackend(
         }
     }
 
-    override suspend fun buildZipToApk(archivePath: String, chosenRelativePath: String?): UiOneTapBuild {
+    override suspend fun buildZipToApk(
+        archivePath: String,
+        chosenRelativePath: String?,
+        release: Boolean,
+    ): UiOneTapBuild {
         val mgr = ctx.manager ?: return UiOneTapBuild(error = "One-tap build is not supported by this backend")
         return withContext(Dispatchers.IO) {
             runCatching {
-                val start = mgr.buildZipToApk(archivePath, chosenRelativePath)
+                val start = mgr.buildZipToApk(archivePath, chosenRelativePath, release)
                 // The import opened the project as an engine; make it the active one, as the picker import
                 // does, so the build state the UI watches follows this project, not the previous one.
                 start.engine?.let { ctx.swapEngine(it) }
@@ -466,6 +470,7 @@ internal class ProjectBackend(
                     notes = start.notes,
                     choices = start.choices.map { UiArchiveProject(it.path.toString(), it.relativePath, it.kind.toUi()) },
                     error = start.error,
+                    needsKeystore = start.needsKeystore,
                 )
             }.getOrElse { e ->
                 log.error("One-tap build failed for $archivePath", e)
