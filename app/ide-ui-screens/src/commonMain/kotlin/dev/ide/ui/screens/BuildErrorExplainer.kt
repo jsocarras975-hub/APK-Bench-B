@@ -29,6 +29,7 @@ import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiAgentRole
 import dev.ide.ui.backend.UiSeverity
 import dev.ide.ui.icons.CaIcons
+import dev.ide.ui.theme.Ca
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.fix_it_asking
 import dev.ide.ui.generated.resources.fix_it_suggest
