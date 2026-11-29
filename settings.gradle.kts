@@ -1,4 +1,4 @@
-rootProject.name = "codeassist"
+rootProject.name = "apk-bench-b"
 
 pluginManagement {
     // build-logic hosts plugins that depend on AGP (the `dev.ide.kotlinc-art` Kotlin-compiler-on-ART
