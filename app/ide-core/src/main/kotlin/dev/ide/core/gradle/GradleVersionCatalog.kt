@@ -31,6 +31,18 @@ internal class GradleVersionCatalog private constructor(
     /** The version string for accessor [path] (stripped of `libs.versions.`), or null. */
     fun version(path: String): String? = versions[normalize(path)]
 
+    /**
+     * Merge [other] in, filling only the entries this catalog doesn't already have — so the usual
+     * `gradle/libs.versions.toml` wins over an extra catalog a settings file points at, and neither file's
+     * entries are lost.
+     */
+    fun mergedWith(other: GradleVersionCatalog): GradleVersionCatalog = GradleVersionCatalog(
+        versions + (other.versions - versions.keys),
+        libraries + (other.libraries - libraries.keys),
+        plugins + (other.plugins - plugins.keys),
+        bundles + (other.bundles - bundles.keys),
+    )
+
     companion object {
         val EMPTY = GradleVersionCatalog(emptyMap(), emptyMap(), emptyMap(), emptyMap())
 

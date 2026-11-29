@@ -187,6 +187,12 @@ object GradleImport {
         val modules: List<ModuleSpec>,
         val report: SyncReport,
         val customRepos: List<RepoSpec> = emptyList(),
+        /** `includeBuild("…")` paths from settings.gradle(.kts): separate builds, not imported here. */
+        val includedBuilds: List<String> = emptyList(),
+        /** `android.useAndroidX` from the root gradle.properties; null when the file doesn't say. */
+        val useAndroidX: Boolean? = null,
+        /** `org.gradle.jvmargs` from the root gradle.properties, read-only; null when unset. */
+        val gradleJvmArgs: String? = null,
     )
 
     /**
@@ -237,12 +243,28 @@ object GradleImport {
         val settings = SETTINGS_FILES.firstNotNullOfOrNull { readStripped(root.resolve(it)) }
         val name = parseRootName(settings) ?: root.fileName?.toString() ?: "project"
 
-        val catalog = CATALOG_FILES.firstNotNullOfOrNull { readOrNull(root.resolve(it)) }
-            ?.let { runCatching { GradleVersionCatalog.parse(it) }.getOrNull() } ?: GradleVersionCatalog.EMPTY
+        // The version catalog: the usual `gradle/libs.versions.toml`, plus any extra catalog a settings
+        // `dependencyResolutionManagement { versionCatalogs { … from(files("…")) } }` points at. Each file
+        // is read defensively — a missing or unreadable one is skipped, never a failure — and the usual
+        // location wins when two catalogs name the same entry.
+        val catalogFiles = catalogFiles(root, settings)
+        val catalog = catalogFiles.fold(GradleVersionCatalog.EMPTY) { acc, file ->
+            val parsed = runCatching { readOrNull(file)?.let { GradleVersionCatalog.parse(it) } }.getOrNull()
+            if (parsed == null) {
+                notes.add("A version catalog at `${root.relativize(file)}` couldn't be read; its versions were skipped.")
+                acc
+            } else acc.mergedWith(parsed)
+        }
         val rootBuild = BUILD_FILES.firstNotNullOfOrNull { readStripped(root.resolve(it)) } ?: ""
-        val rootVars = resolveVars(readProperties(root) + collectVars(rootBuild))
+        // gradle.properties is read-only here: only the keys the importer acts on are kept, and nothing is
+        // ever written back (a properties file can hold signing passwords — it is never copied into a note).
+        val rootProps = readProperties(root)
+        val useAndroidX = rootProps["android.useAndroidX"]?.trim()?.toBooleanStrictOrNull()
+        val gradleJvmArgs = rootProps["org.gradle.jvmargs"]?.trim()?.takeIf { it.isNotBlank() }
+        val rootVars = resolveVars(rootProps + collectVars(rootBuild))
         val conventions = buildConventionIndex(root)
 
+        val projectDirs = parseProjectDirs(settings)
         val paths = parseIncludes(settings).ifEmpty { discoverModuleDirs(root) }
         val moduleNames = moduleNames(paths, root)
         val context = ProjectContext(
@@ -258,13 +280,31 @@ object GradleImport {
             buildConfigByDefault = rootVars["android.defaults.buildfeatures.buildconfig"]?.trim() == "true" ||
                 agpMajorVersion(catalog, rootBuild, settings)?.let { it < 8 } == true,
         )
-        val modules = paths.mapNotNull { parseModule(root, it, catalog, rootVars, conventions, moduleNames, context, notes) }
+        val modules = paths.mapNotNull { parseModule(root, it, catalog, rootVars, conventions, moduleNames, context, notes, projectDirs) }
         if (modules.isEmpty()) return null
-        if (!catalog.isEmpty) notes.add("Read a version catalog (gradle/libs.versions.toml).")
+        if (!catalog.isEmpty) {
+            val read = catalogFiles.map { root.relativize(it).toString().replace('\\', '/') }
+            notes.add("Read a version catalog (${read.joinToString(", ")}).")
+        }
         if (conventions.conventions.isNotEmpty())
             notes.add("Read ${conventions.conventions.size} convention plugin(s) from buildSrc/build-logic.")
+        val includedBuilds = parseIncludedBuilds(settings)
+        for (b in includedBuilds) notes.add(
+            "Includes the separate build at `$b` — its modules aren't imported here; open that folder as its own project to build it.",
+        )
+        if (useAndroidX == false) notes.add(
+            "gradle.properties sets android.useAndroidX=false, so this project uses the old support libraries " +
+                "instead of AndroidX — libraries written for AndroidX won't match it. Turn it on in gradle.properties to use AndroidX.",
+        )
+        if (gradleJvmArgs != null) notes.add(
+            "gradle.properties asks Gradle for JVM settings `${gradleJvmArgs.take(80)}` — read, not changed; the build on this phone uses its own memory settings.",
+        )
+        noteSkippedSettingsPlugins(settings, catalog, name, notes)
         val repos = parseRepositories(settings, rootBuild, notes)
-        return ProjectSpec(name, modules.distinctBy { it.name }, SyncReport(notes), repos)
+        return ProjectSpec(
+            name, modules.distinctBy { it.name }, SyncReport(notes), repos,
+            includedBuilds = includedBuilds, useAndroidX = useAndroidX, gradleJvmArgs = gradleJvmArgs,
+        )
     }
 
     /**
@@ -301,6 +341,60 @@ object GradleImport {
         return out.toList()
     }
 
+    /** `includeBuild("…")` / `includeBuild '…'` / `includeBuild(file("…"))` in settings: a separate build
+     *  the project depends on, whose modules this importer does not read (see the note in [parse]). */
+    private fun parseIncludedBuilds(settings: String?): List<String> {
+        if (settings == null) return emptyList()
+        val out = LinkedHashSet<String>()
+        for (m in Regex("""\bincludeBuild\s*(?:\(\s*)?(?:file\s*\(\s*)?['"]([^'"]+)['"]""").findAll(settings)) {
+            out.add(m.groupValues[1])
+        }
+        return out.toList()
+    }
+
+    /**
+     * `project(":x").projectDir = file("…")` / `new File(rootDir, "…")` in settings: a module that lives
+     * somewhere other than its Gradle path (e.g. `:lib` in `libs/mylib`). Maps normalized Gradle path →
+     * directory relative to the root; a path escaping the root (`..`, absolute) is ignored.
+     * The `project(":x") { projectDir = … }` block form is not read.
+     */
+    private fun parseProjectDirs(settings: String?): Map<String, String> {
+        if (settings == null) return emptyMap()
+        val out = LinkedHashMap<String, String>()
+        val pattern = Regex(
+            """project\s*\(\s*['"](:[^'"]+)['"]\s*\)\s*\.projectDir\s*=\s*""" +
+                """(?:new\s+File\s*\(\s*(?:rootDir\s*,\s*)?|file\s*\(\s*)['"]([^'"]+)['"]""",
+        )
+        for (m in pattern.findAll(settings)) {
+            val rel = m.groupValues[2].trim().removePrefix("./")
+            if (rel.isNotEmpty() && !rel.startsWith("/") && ".." !in rel.split('/')) {
+                out[normalizeGradlePath(m.groupValues[1])] = rel
+            }
+        }
+        return out
+    }
+
+    /**
+     * The version catalog files to read: the usual `gradle/libs.versions.toml` (or `libs.versions.toml`),
+     * plus any extra catalog a settings `dependencyResolutionManagement { versionCatalogs { … } }` points
+     * at with `from(files("…toml"))`. A path escaping the root is ignored; a missing extra file is skipped
+     * silently here and reported by the caller when it can't be read.
+     */
+    private fun catalogFiles(root: Path, settings: String?): List<Path> {
+        val out = ArrayList<Path>()
+        CATALOG_FILES.map { root.resolve(it) }.filter { Files.exists(it) }.let { out.addAll(it) }
+        settings?.let { text ->
+            GradleScript.blockBody(text, "versionCatalogs")?.let { vc ->
+                for (m in Regex("""from\s*\(\s*files\s*\(\s*['"]([^'"]+\.toml)['"]""").findAll(vc)) {
+                    val rel = m.groupValues[1]
+                    if (rel.startsWith("/") || ".." in rel.split('/')) continue
+                    root.resolve(rel).takeIf { Files.exists(it) && it !in out }?.let { out.add(it) }
+                }
+            }
+        }
+        return out
+    }
+
     /** Fallback when there's no `include`: child dirs that hold a build script, else `:app` / the root. */
     private fun discoverModuleDirs(root: Path): List<String> {
         val children = runCatching {
@@ -323,8 +417,10 @@ object GradleImport {
         moduleNames: Map<String, String>,
         context: ProjectContext,
         notes: MutableList<String>,
+        /** `project(":x").projectDir = …` from settings: where the module really lives (see [parseProjectDirs]). */
+        projectDirs: Map<String, String> = emptyMap(),
     ): ModuleSpec? {
-        val dirRel = gradlePath.trim(':').replace(':', '/')
+        val dirRel = projectDirs[normalizeGradlePath(gradlePath)] ?: gradlePath.trim(':').replace(':', '/')
         val dir = if (dirRel.isEmpty()) root else root.resolve(dirRel)
         if (!Files.isDirectory(dir)) return null
         val build = BUILD_FILES.firstNotNullOfOrNull { readStripped(dir.resolve(it)) } ?: ""
@@ -361,6 +457,8 @@ object GradleImport {
         }
 
         noteUnrunCodeGenerators(name, plugins, listOf(build) + conventionTexts, catalog, notes)
+        noteSkippedPlugins(name, plugins, conventions, notes)
+        noteAppliedScripts(name, build, notes)
 
         // Kotlin Multiplatform. Its script nests a `dependencies { }` inside each source set, so only the
         // TOP-LEVEL block is the module's own; the source sets' are read per set, once it is known which sets
@@ -1081,6 +1179,95 @@ object GradleImport {
                     "code it generates will not exist here. Room, Moshi, Hilt and Glide are."
             )
         }
+    }
+
+    /**
+     * Gradle plugins the reader reproduces — their effect is already in the model — so applying them is
+     * not a skip: the Android/Kotlin/Compose/KSP plugins, the gmazzo BuildConfig plugin, and the plain-JVM
+     * plugins that decide a module's kind. Everything else a module applies is named in a note instead of
+     * being silently dropped (see [noteSkippedPlugins]).
+     */
+    private val MODELED_PLUGIN_PREFIXES = listOf(
+        "com.android.", "org.jetbrains.kotlin", "org.jetbrains.compose", "com.google.devtools.ksp",
+    )
+    private val MODELED_PLUGIN_IDS = setOf(
+        "java", "java-library", "application", "groovy", "scala",
+        "com.github.gmazzo.buildconfig",
+    )
+
+    /** Well-known skipped plugins and, in plain words, what each one would have done. */
+    private val KNOWN_SKIPPED_PLUGINS = mapOf(
+        "com.google.gms.google-services" to "Google Services (reading google-services.json and generating its values)",
+        "com.google.firebase.crashlytics" to "Firebase Crashlytics (uploading its mapping file at build time)",
+        "com.google.firebase.firebase-perf" to "Firebase Performance (its build-time instrumentation)",
+        "com.google.firebase.appdistribution" to "Firebase App Distribution (uploading the APK after the build)",
+        "com.google.dagger.hilt.android" to "Hilt (generating its dependency-injection components)",
+        "com.github.ben-manes.versions" to "the dependency-versions plugin (checking for newer library versions)",
+        "io.gitlab.arturbosch.detekt" to "Detekt (its static-analysis checks)",
+        "com.diffplug.spotless" to "Spotless (its code formatting)",
+        "org.jlleitschuh.gradle.ktlint" to "ktlint (its code-style checks)",
+        "com.huawei.agconnect" to "AppGallery Connect (its config processing)",
+        "dev.flutter.flutter-gradle-plugin" to "Flutter (building the Flutter part of the app)",
+        "com.facebook.react" to "React Native (building the JavaScript bundle)",
+    )
+
+    /**
+     * The plain reason a plugin id was skipped, or null when it wasn't skipped at all: it is modeled
+     * ([MODELED_PLUGIN_PREFIXES]/[MODELED_PLUGIN_IDS]), it is a local convention plugin (its script was
+     * read, so its config is in the model), or it is a code generator [UNRUN_CODEGEN_PLUGINS] already names
+     * with its own wording. Anything else gets one line naming it — no silent skips.
+     */
+    private fun skippedPluginReason(id: String, conventions: ConventionIndex): String? {
+        if (id in MODELED_PLUGIN_IDS) return null
+        if (MODELED_PLUGIN_PREFIXES.any { id.startsWith(it) }) return null
+        if (id in conventions.conventions) return null
+        if (id in UNRUN_CODEGEN_PLUGINS) return null
+        return KNOWN_SKIPPED_PLUGINS[id]
+            ?: "APK Bench-B doesn't run Gradle plugins, so what this plugin sets up won't happen here"
+    }
+
+    /**
+     * Name every plugin the module applies that the importer can't run, with a one-line plain reason each.
+     * The notes reach the user on every import path (the one-tap screen, the compatibility banner, and the
+     * convert dialog all list them), so a project that needs a skipped plugin says so up front instead of
+     * failing later on an unresolved reference with no explanation.
+     */
+    private fun noteSkippedPlugins(
+        module: String,
+        plugins: Set<String>,
+        conventions: ConventionIndex,
+        notes: MutableList<String>,
+    ) {
+        for (id in plugins) {
+            val reason = skippedPluginReason(id, conventions) ?: continue
+            notes.add("$module: skips plugin `$id` — $reason.")
+        }
+    }
+
+    /** The same naming for plugins the project's *settings* apply (a top-level `plugins { }` block there). */
+    private fun noteSkippedSettingsPlugins(
+        settings: String?,
+        catalog: GradleVersionCatalog,
+        projectName: String,
+        notes: MutableList<String>,
+    ) {
+        if (settings == null) return
+        val body = GradleScript.childBlocks(settings).firstOrNull { it.name == "plugins" }?.body ?: return
+        val ids = collectPluginIds("plugins {\n$body\n}", catalog)
+        for (id in ids) {
+            val reason = skippedPluginReason(id, ConventionIndex.EMPTY) ?: continue
+            notes.add("$projectName: settings applies plugin `$id` — $reason.")
+        }
+    }
+
+    /** `apply from: "other.gradle"` pulls in another script whole; it isn't read, so say which one. */
+    private fun noteAppliedScripts(module: String, build: String, notes: MutableList<String>) {
+        val files = LinkedHashSet<String>()
+        for (m in Regex("""\bapply\s+from\s*[:=]?\s*['"]([^'"]+)['"]""").findAll(build)) files += m.groupValues[1]
+        for (m in Regex("""\bapply\s*\(\s*from\s*=\s*['"]([^'"]+)['"]""").findAll(build)) files += m.groupValues[1]
+        if (files.isNotEmpty()) notes.add(
+            "$module: applies another build script (${files.joinToString(", ") { "`$it`" }}) that wasn't read — anything it configures was skipped.",
+        )
     }
 
     /** Note the `android {}` features the model doesn't carry, so a converted project isn't silently missing them. */

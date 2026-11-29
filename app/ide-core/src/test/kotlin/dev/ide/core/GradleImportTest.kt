@@ -839,6 +839,133 @@ class GradleImportTest {
         override val isCanceled = false
     }
 
+    /**
+     * Settings are read, not just the module scripts: an `includeBuild`, a module whose `projectDir`
+     * points somewhere else, a version catalog in a custom location, and the `gradle.properties` keys the
+     * importer acts on — all land in the spec / notes instead of silently falling back to defaults.
+     */
+    @Test
+    fun readsSettingsIncludedBuildsProjectDirsCatalogAndProperties() {
+        withTempDir("gradle-settings") { tmp ->
+            val proj = tmp.resolve("Set")
+            fun w(rel: String, text: String) {
+                val f = proj.resolve(rel); Files.createDirectories(f.parent); f.writeText(text.trimIndent())
+            }
+            w("settings.gradle.kts", """
+                rootProject.name = "Set"
+                include(":app", ":lib")
+                includeBuild("other-build")
+                project(":lib").projectDir = file("libs/mylib")
+                dependencyResolutionManagement {
+                    versionCatalogs {
+                        libs {
+                            from(files("gradle/custom.versions.toml"))
+                        }
+                    }
+                }
+            """)
+            w("gradle.properties", """
+                android.useAndroidX=false
+                org.gradle.jvmargs=-Xmx4g
+            """)
+            w("gradle/custom.versions.toml", """
+                [versions]
+                custom = "1.2.3"
+                [libraries]
+                custom-lib = { module = "com.example:custom-lib", version.ref = "custom" }
+            """)
+            w("app/build.gradle.kts", """
+                plugins { id("com.android.application") }
+                android {
+                    namespace = "com.example.set"
+                    compileSdk = 34
+                    defaultConfig { minSdk = 24 }
+                }
+                dependencies {
+                    implementation(libs.custom.lib)
+                }
+            """)
+            w("libs/mylib/build.gradle.kts", """
+                plugins { id("java-library") }
+            """)
+            Files.createDirectories(proj.resolve("app/src/main/java"))
+
+            val spec = GradleImport.parse(proj)
+            assertNotNull(spec)
+            assertEquals(listOf("other-build"), spec.includedBuilds)
+            assertEquals(false, spec.useAndroidX)
+            assertEquals("-Xmx4g", spec.gradleJvmArgs)
+            assertEquals(setOf("app", "lib"), spec.modules.map { it.name }.toSet())
+            assertEquals("libs/mylib", spec.modules.first { it.name == "lib" }.dirRel)
+            assertContains(
+                spec.modules.first { it.name == "app" }.mavenDeps.map { it.coordinate },
+                "com.example:custom-lib:1.2.3",
+            )
+            assertTrue(spec.report.notes.any { "other-build" in it }, "included build named")
+            assertTrue(spec.report.notes.any { "android.useAndroidX=false" in it }, "useAndroidX named")
+            assertTrue(spec.report.notes.any { "JVM settings" in it }, "jvmargs named")
+            assertTrue(
+                spec.report.notes.any { "gradle/custom.versions.toml" in it },
+                "custom catalog location named",
+            )
+        }
+    }
+
+    /**
+     * No silent skips: every plugin the importer can't run is named, with a one-line plain reason —
+     * a known one (Google Services, Spotless), an unknown one (by id), and an `apply from:` script.
+     * Plugins the reader models (Android, Kotlin) and code generators it already names (SQLDelight) are
+     * not repeated.
+     */
+    @Test
+    fun namesEverySkippedPluginByName() {
+        withTempDir("gradle-skipped") { tmp ->
+            val proj = tmp.resolve("Skip")
+            fun w(rel: String, text: String) {
+                val f = proj.resolve(rel); Files.createDirectories(f.parent); f.writeText(text.trimIndent())
+            }
+            w("settings.gradle", """
+                plugins {
+                    id("com.example.settings-plugin")
+                }
+                rootProject.name = 'Skip'
+                include ':app'
+            """)
+            w("app/build.gradle", """
+                plugins {
+                    id("com.android.application")
+                    id("org.jetbrains.kotlin.android")
+                    id("com.google.gms.google-services")
+                    id("com.example.mystery")
+                    id("app.cash.sqldelight")
+                    id("com.diffplug.spotless")
+                }
+                apply from: "extra.gradle"
+                android {
+                    namespace "com.example.skip"
+                    compileSdk 34
+                    defaultConfig { minSdk 24 }
+                }
+            """)
+            Files.createDirectories(proj.resolve("app/src/main/java"))
+
+            val spec = GradleImport.parse(proj)
+            assertNotNull(spec)
+            val notes = spec.report.notes
+            assertTrue(notes.any { "com.google.gms.google-services" in it && "Google Services" in it })
+            assertTrue(notes.any { "com.example.mystery" in it }, "unknown plugin named by id")
+            assertTrue(notes.any { "com.diffplug.spotless" in it && "Spotless" in it })
+            assertTrue(notes.any { "extra.gradle" in it }, "applied script named")
+            assertTrue(
+                notes.any { "settings applies plugin `com.example.settings-plugin`" in it },
+                "settings-level plugin named",
+            )
+            assertEquals(1, notes.count { "SQLDelight" in it }, "codegen plugin named once, not repeated")
+            assertTrue(notes.none { "com.android.application" in it }, "modeled Android plugin not a skip")
+            assertTrue(notes.none { "org.jetbrains.kotlin.android" in it }, "modeled Kotlin plugin not a skip")
+        }
+    }
+
     /** Convert moves the Gradle files to a backup dir, drops the compat marker, and keeps the native model;
      *  revert restores them and re-enters compatibility mode. */
     @Test
