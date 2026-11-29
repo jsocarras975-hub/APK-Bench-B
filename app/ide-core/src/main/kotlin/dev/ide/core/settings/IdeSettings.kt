@@ -19,7 +19,7 @@ data class IdeSettings(
     val themeMode: String = THEME_DARK,
     /** The interface language as a BCP 47 tag from [LANGUAGES], or [LANGUAGE_SYSTEM] to follow the device. */
     val language: String = LANGUAGE_SYSTEM,
-    /** [ACCENT_LIME] (the default), [ACCENT_VIOLET], [ACCENT_TEAL], [ACCENT_ORANGE], [ACCENT_PUMPKIN], [ACCENT_AURORA], [ACCENT_BENCH_B], or [ACCENT_CUSTOM]. */
+    /** [ACCENT_LIME] (the default), [ACCENT_VIOLET], [ACCENT_TEAL], [ACCENT_ORANGE], [ACCENT_AURORA], [ACCENT_BENCH_B], or [ACCENT_CUSTOM]. */
     val accent: String = ACCENT_LIME,
     /** Seed for [ACCENT_CUSTOM] — an `0xAARRGGBB` ARGB long. Ignored unless [accent] is custom. */
     val accentColor: Long = 0xFF8B5CF6L,

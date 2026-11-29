@@ -225,7 +225,6 @@ object BuiltInSettingsPages {
                     SettingControl.Choice.Option(IdeSettings.ACCENT_VIOLET, "Violet"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_TEAL, "Teal"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_ORANGE, "Orange (Legacy)"),
-                    SettingControl.Choice.Option(IdeSettings.ACCENT_PUMPKIN, "Pumpkin"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_AURORA, "Aurora"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_BENCH_B, "Bench-B"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_CUSTOM, "Custom"),

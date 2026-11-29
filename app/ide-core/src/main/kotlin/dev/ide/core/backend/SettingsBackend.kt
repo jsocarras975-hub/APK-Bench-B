@@ -718,7 +718,8 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
             IdeSettings.ACCENT_LIME -> UiAccent.Lime
             IdeSettings.ACCENT_TEAL -> UiAccent.Teal
             IdeSettings.ACCENT_ORANGE -> UiAccent.Orange
-            IdeSettings.ACCENT_PUMPKIN -> UiAccent.Pumpkin
+            // Pumpkin is retired (no longer offered as a choice); a profile still naming it falls back to the default.
+            IdeSettings.ACCENT_PUMPKIN -> UiAccent.Lime
             IdeSettings.ACCENT_AURORA -> UiAccent.Aurora
             IdeSettings.ACCENT_BENCH_B -> UiAccent.BenchB
             IdeSettings.ACCENT_CUSTOM -> UiAccent.Custom
