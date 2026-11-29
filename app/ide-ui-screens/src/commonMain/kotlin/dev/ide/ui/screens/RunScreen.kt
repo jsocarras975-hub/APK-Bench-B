@@ -306,8 +306,13 @@ private fun RunStatusPill(console: RunConsoleUi, buildFailed: Boolean, tests: Ui
 private fun BuildPhaseStrip(console: RunConsoleUi, build: BuildState, onOpen: (BuildDiagnosticUi) -> Unit) {
     val building = console.phase == RunPhase.Building
     val errors = build.diagnostics.count { it.severity == UiSeverity.Error }
-    if (!building && errors == 0) return
+    val failed = build.status == RunStatus.Failed && !build.stopped
+    if (!building && errors == 0 && !failed) return
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // Plain-language headline for a failed build, above the untouched diagnostics and raw log.
+        if (failed) {
+            PlainErrorCard(explainBuildFailure(build.diagnostics, build.log.map { it.message }))
+        }
         if (building) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 CircularProgressIndicator(Modifier.size(14.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)

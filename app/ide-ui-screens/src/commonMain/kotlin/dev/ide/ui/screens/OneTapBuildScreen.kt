@@ -296,6 +296,11 @@ fun OneTapBuildScreen(
                 style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.error,
             )
+            // Plain-language headline for a build that actually started, above the raw diagnostics/log.
+            // A failure before the build starts (bad zip, no project) already says so plainly in errorText.
+            if (started) {
+                PlainErrorCard(explainBuildFailure(build.diagnostics, build.log.map { it.message }))
+            }
             errorText?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }

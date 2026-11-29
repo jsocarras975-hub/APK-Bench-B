@@ -1,0 +1,279 @@
+package dev.ide.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import dev.ide.ui.backend.BuildDiagnosticUi
+import dev.ide.ui.backend.UiSeverity
+import dev.ide.ui.icons.CaIcons
+import dev.ide.ui.theme.Ca
+
+/**
+ * Plain-language build errors, in layman's terms.
+ *
+ * Diagnostics already arrive structured ([BuildDiagnosticUi]: kind + message) at the UI boundary, so
+ * this file is only a mapper — it never rebuilds the diagnostics pipeline and never touches the raw
+ * log. A matched pattern gives a one-line headline plus one short "what to try"; anything unmatched
+ * falls back to a plain generic headline and the raw log, never a guessed explanation.
+ *
+ * Used by [RunScreen]'s build strip and by the one-tap screen's failure view, in both cases shown
+ * ABOVE the untouched diagnostics list / raw log.
+ */
+data class PlainBuildExplanation(
+    /** One plain line: what went wrong, in layman's terms. */
+    val headline: String,
+    /** One short plain sentence: what to try next. */
+    val tryNext: String,
+)
+
+/** The plain explanation for one structured diagnostic — a matched pattern, a kind fallback, or generic. */
+fun explainBuildDiagnostic(diagnostic: BuildDiagnosticUi): PlainBuildExplanation =
+    matchSpecific(diagnostic.message) ?: kindFallback(diagnostic.kind)
+
+/**
+ * The plain explanation for a failed build: the first error diagnostic first, then — when the
+ * diagnostics say nothing specific (Gradle sync and download failures often never become one) — the
+ * error-looking lines of the raw log, then the kind fallback, then generic. Never guesses.
+ */
+fun explainBuildFailure(
+    diagnostics: List<BuildDiagnosticUi>,
+    logMessages: List<String>,
+): PlainBuildExplanation {
+    val firstError = diagnostics.firstOrNull { it.severity == UiSeverity.Error }
+    if (firstError != null) {
+        matchSpecific(firstError.message)?.let { return it }
+    }
+    // No pre-filter on the log lines: the needles are error-specific phrases ("could not resolve",
+    // "unresolved reference"), so a plain progress line ("Dexing…", "Building…") matches nothing.
+    // A bare "Execution failed for task" summary is only a fallback: the real cause usually sits on
+    // a line near it, so specific matches win over it.
+    for (includeSummary in listOf(false, true)) {
+        for (line in logMessages) {
+            matchSpecific(line, includeSummary)?.let { return it }
+        }
+    }
+    if (firstError != null) return kindFallback(firstError.kind)
+    return GENERIC
+}
+
+private val GENERIC = PlainBuildExplanation(
+    headline = "The build stopped — here's what the log says.",
+    tryNext = "The raw log below has the full error. Look for the first line starting with 'error' — it usually names the file and the problem.",
+)
+
+/** One known failure shape: the phrases it shows up as, and the plain words for it. [summary] marks
+ *  a line that only says a step failed, without naming the cause — it loses to specific matches. */
+private data class ErrorPattern(
+    val headline: String,
+    val tryNext: String,
+    val needles: List<String>,
+    val summary: Boolean = false,
+)
+
+private val PATTERNS = listOf(
+    // The one Juan has actually hit: a missing import line (build #4: "Unresolved reference:
+    // one_tap_build_title"; the ads-strip repair: "Unresolved reference 'Context'").
+    ErrorPattern(
+        headline = "A name in the code can't be found — it's probably a missing import.",
+        tryNext = "Open the file the error points to and check the underlined name. If it's a class from another file or library, add the import line at the top of the file — a missing import is the usual cause.",
+        needles = listOf(
+            "unresolved reference", "unresolved import", "cannot find symbol",
+            "cannot resolve symbol", "symbol not found", "unresolved symbol",
+        ),
+    ),
+    ErrorPattern(
+        headline = "A piece of the Android toolset is missing on this phone.",
+        tryNext = "Open Settings and check the SDK — the Android SDK (platform tools and the platform your project targets) needs to be installed first.",
+        needles = listOf(
+            "sdk location not found", "sdk not found", "android sdk is missing",
+            "android sdk not found", "sdk not installed", "no android sdk", "sdk.dir",
+        ),
+    ),
+    ErrorPattern(
+        headline = "The NDK — the tool for native code — is missing.",
+        tryNext = "Install the NDK from the SDK Manager, or remove the native part of the project if it doesn't need it.",
+        needles = listOf("ndk not found", "ndk is missing", "no ndk", "ndk location"),
+    ),
+    ErrorPattern(
+        headline = "The build couldn't download a library it needs.",
+        tryNext = "Check the phone's internet connection, then try the build again. If it still fails, the library version the project asks for may not exist.",
+        needles = listOf(
+            "could not resolve", "failed to resolve", "could not download",
+            "no cached version", "unable to resolve dependency", "failed to download",
+            "offline mode",
+        ),
+    ),
+    ErrorPattern(
+        headline = "The build couldn't reach the internet.",
+        tryNext = "Check the connection and try again — downloads of libraries and tools need it.",
+        needles = listOf(
+            "unknownhostexception", "connection refused", "network is unreachable",
+            "sockettimeoutexception", "no internet", "failed to connect",
+        ),
+    ),
+    ErrorPattern(
+        headline = "The project setup step failed before building started.",
+        tryNext = "Open the raw log and look for the first 'error' line — it usually names the setting or file that broke the setup.",
+        needles = listOf("gradle sync failed", "sync failed", "could not create service"),
+    ),
+    ErrorPattern(
+        headline = "A build plugin the project asks for isn't available here.",
+        tryNext = "Check the import notes for the project — the importer lists plugins it couldn't run. The project may need a plugin this app can't run on a phone.",
+        needles = listOf(
+            "plugin with id", "plugin [id", "plugin was not found", "unknown plugin",
+            "could not find plugin", "plugin not found",
+        ),
+    ),
+    ErrorPattern(
+        headline = "There's a mistake in the code — the compiler stopped on it.",
+        tryNext = "Open the file and line the error points to and fix the underlined part, then build again.",
+        needles = listOf(
+            "type mismatch", "expecting a top level declaration", "expecting an element",
+            "syntax error", "illegal start of expression", "';' expected",
+        ),
+    ),
+    ErrorPattern(
+        headline = "The signing key couldn't be read — the password may be wrong or the key is missing.",
+        tryNext = "Check the keystore in Settings → Signing: the right key needs to be there, with the right password, and assigned to the release build.",
+        needles = listOf(
+            "keystore was tampered", "keystore password was incorrect", "failed to read key",
+            "keystore", "signing config", "cannot sign", "signing key",
+        ),
+    ),
+    ErrorPattern(
+        headline = "The app's manifest — the file that describes the app to Android — has a problem.",
+        tryNext = "Open AndroidManifest.xml and check the line the error names. A missing activity, permission or setting there stops the build.",
+        needles = listOf(
+            "manifest merger failed", "failed to process manifest",
+            "failed processing manifest", "error in androidmanifest",
+        ),
+    ),
+    ErrorPattern(
+        headline = "Two libraries bring the same code, and they clash.",
+        tryNext = "Look for two versions of the same library in the project's dependencies and remove one.",
+        needles = listOf(
+            "duplicate class", "multiple dex files define", "program type already present",
+        ),
+    ),
+    ErrorPattern(
+        headline = "The phone ran out of memory while building.",
+        tryNext = "Close other apps and try again. For a big project, turn on low-memory mode in Settings → Build runtime first.",
+        needles = listOf(
+            "outofmemoryerror", "out of memory", "java heap space",
+            "gc overhead limit exceeded",
+        ),
+    ),
+    ErrorPattern(
+        headline = "The project needs a different Java version than this build used.",
+        tryNext = "Check what Java version the project asks for in its build files and match it in Settings → Build runtime.",
+        needles = listOf(
+            "unsupported class file major version", "invalid source release",
+            "invalid target release", "unsupported java version", "requires java",
+        ),
+    ),
+    ErrorPattern(
+        headline = "There's a problem in one of the app's resource files — a layout, image or text file.",
+        tryNext = "Open the file the error names and check the line it points to — a typo in a layout or a missing image is the usual cause.",
+        needles = listOf(
+            "failed linking references", "failed linking file resources",
+            "resource linking failed", "aapt2", "failed to compile values",
+        ),
+    ),
+    ErrorPattern(
+        headline = "The step that packs the code into the app file failed.",
+        tryNext = "This is usually a knock-on from another error — check the first error in the log. If the project is very large, it may need multidex.",
+        needles = listOf("failed to dex", "dexing failed", "cannot fit requested classes"),
+    ),
+    ErrorPattern(
+        headline = "One build step failed — the log names which one.",
+        tryNext = "Look for the first error above the 'Execution failed' line in the raw log; that's the real cause.",
+        needles = listOf("execution failed for task"),
+        summary = true,
+    ),
+)
+
+/** The first pattern whose phrases appear in [text], or null when nothing matches. Order matters: the
+ *  specific shapes above are checked before the broad kind fallbacks in [kindFallback]. With
+ *  [includeSummary] false, the "a step failed" summary pattern is skipped. */
+private fun matchSpecific(text: String, includeSummary: Boolean = true): PlainBuildExplanation? {
+    val lower = text.lowercase()
+    for (pattern in PATTERNS) {
+        if (pattern.summary && !includeSummary) continue
+        if (pattern.needles.any { it in lower }) {
+            return PlainBuildExplanation(pattern.headline, pattern.tryNext)
+        }
+    }
+    return null
+}
+
+/** What a diagnostic kind means on its own, when its message matches no known pattern. */
+private fun kindFallback(kind: String): PlainBuildExplanation = when (kind.lowercase()) {
+    "compiler" -> PlainBuildExplanation(
+        headline = "There's a mistake in the code — the compiler stopped on it.",
+        tryNext = "Open the file and line the error points to and fix the underlined part, then build again.",
+    )
+    "resource" -> PlainBuildExplanation(
+        headline = "There's a problem in one of the app's resource files — a layout, image or text file.",
+        tryNext = "Open the file the error names and check the line it points to — a typo in a layout or a missing image is the usual cause.",
+    )
+    "dex" -> PlainBuildExplanation(
+        headline = "The step that packs the code into the app file failed.",
+        tryNext = "This is usually a knock-on from another error — check the first error in the log. If the project is very large, it may need multidex.",
+    )
+    "dependency" -> PlainBuildExplanation(
+        headline = "The build couldn't download a library it needs.",
+        tryNext = "Check the phone's internet connection, then try the build again. If it still fails, the library version the project asks for may not exist.",
+    )
+    "packaging" -> PlainBuildExplanation(
+        headline = "The final packaging step failed — the app file couldn't be put together or signed.",
+        tryNext = "Check the log for the signing or packaging error. If it's signing, check the keystore in Settings → Signing.",
+    )
+    "lint" -> PlainBuildExplanation(
+        headline = "A code check built into the build found a problem.",
+        tryNext = "Open the file the error points to — the check names the problem there.",
+    )
+    else -> GENERIC
+}
+
+/** The plain-language card: headline + what to try, shown above the raw diagnostics / log. */
+@Composable
+fun PlainErrorCard(explanation: PlainBuildExplanation, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(Ca.radius.md))
+            .padding(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(
+            CaIcons.info, null,
+            Modifier.size(18.dp).padding(top = 2.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                explanation.headline,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                explanation.tryNext,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
