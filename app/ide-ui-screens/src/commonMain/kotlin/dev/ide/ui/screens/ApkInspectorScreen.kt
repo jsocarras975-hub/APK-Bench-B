@@ -39,7 +39,6 @@ import dev.ide.ui.generated.resources.inspector_size_title
 import dev.ide.ui.generated.resources.inspector_title
 import dev.ide.ui.generated.resources.inspector_unreadable
 import dev.ide.ui.generated.resources.inspector_version
-import dev.ide.ui.generated.resources.inspector_version_code
 import dev.ide.ui.icons.CaIcons
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt

@@ -448,8 +448,10 @@ private fun categoryDescription(id: String): String = when (id) {
     else -> stringResource(Res.string.storage_cat_other_desc)
 }
 
-/** Human-readable byte size (B / KB / MB / GB), one decimal, no platform formatter (commonMain-safe). */
-private fun formatBytes(bytes: Long): String {
+/** Human-readable byte size (B / KB / MB / GB), one decimal, no platform formatter (commonMain-safe).
+ *  The single shared definition for the screens package — Dependencies, My APKs and the APK
+ *  inspector all call this one; do not add another formatBytes in this package. */
+internal fun formatBytes(bytes: Long): String {
     if (bytes <= 0) return "0 B"
     if (bytes < 1024) return "$bytes B"
     val kb = bytes / 1024.0

@@ -49,7 +49,6 @@ import dev.ide.ui.generated.resources.my_apks_title
 import dev.ide.ui.icons.CaIcons
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
-import kotlin.math.roundToInt
 
 /**
  * "My APKs": the APKs one-tap builds have produced, recorded when a build succeeded (project name,
@@ -167,9 +166,3 @@ fun MyApksScreen(
     }
 }
 
-/** A byte count in the size a person reads ("12.3 MB", "840 KB"). */
-fun formatBytes(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "${(bytes / 1024.0 * 10).roundToInt() / 10.0} KB"
-    else -> "${(bytes / (1024.0 * 1024.0) * 10).roundToInt() / 10.0} MB"
-}

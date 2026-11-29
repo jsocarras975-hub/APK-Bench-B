@@ -1477,22 +1477,6 @@ private fun DownloadedList(cached: List<UiCachedVersion>, activeVersion: String,
     }
 }
 
-/** Human-readable byte size (B / KB / MB / GB), one decimal — matches the Storage screen's formatting. */
-private fun formatBytes(bytes: Long): String {
-    if (bytes <= 0) return "0 B"
-    if (bytes < 1024) return "$bytes B"
-    val kb = bytes / 1024.0
-    if (kb < 1024) return "${round1(kb)} KB"
-    val mb = kb / 1024.0
-    if (mb < 1024) return "${round1(mb)} MB"
-    return "${round1(mb / 1024.0)} GB"
-}
-
-private fun round1(v: Double): String {
-    val scaled = (v * 10).roundToInt()
-    return "${scaled / 10}.${scaled % 10}"
-}
-
 @Composable
 private fun DialogButton(label: String, destructive: Boolean, onClick: () -> Unit) {
     val fill = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceContainerHighest
