@@ -19,7 +19,7 @@ data class IdeSettings(
     val themeMode: String = THEME_DARK,
     /** The interface language as a BCP 47 tag from [LANGUAGES], or [LANGUAGE_SYSTEM] to follow the device. */
     val language: String = LANGUAGE_SYSTEM,
-    /** [ACCENT_LIME] (the default), [ACCENT_VIOLET], [ACCENT_TEAL], [ACCENT_ORANGE], [ACCENT_AURORA], [ACCENT_BENCH_B], or [ACCENT_CUSTOM]. */
+    /** [ACCENT_LIME] (the default), [ACCENT_VIOLET], [ACCENT_TEAL], [ACCENT_ORANGE], [ACCENT_AURORA], [ACCENT_BENCH_B], [ACCENT_CIRCUIT], [ACCENT_LEAF], [ACCENT_MIDNIGHT_INDIGO], [ACCENT_EMERALD_POP], or [ACCENT_CUSTOM]. */
     val accent: String = ACCENT_LIME,
     /** Seed for [ACCENT_CUSTOM] — an `0xAARRGGBB` ARGB long. Ignored unless [accent] is custom. */
     val accentColor: Long = 0xFF8B5CF6L,
@@ -131,6 +131,14 @@ data class IdeSettings(
         const val ACCENT_AURORA = "aurora"
         /** Bench-B: emerald green (#2FA84F) on dark indigo (RGB 35, 28, 80), the app's own theme. */
         const val ACCENT_BENCH_B = "bench-b"
+        /** Circuit: bright emerald with pale-green highlights (#8FE3A8), the launcher mark's circuit traces. */
+        const val ACCENT_CIRCUIT = "circuit"
+        /** Leaf: deep forest green (#0B1F12 / #07130B), the Leaf app icon's woods. */
+        const val ACCENT_LEAF = "leaf"
+        /** Midnight Indigo: deep indigo with emerald accents, darker than Bench-B. */
+        const val ACCENT_MIDNIGHT_INDIGO = "midnight-indigo"
+        /** Emerald Pop: the brand emerald at full volume. */
+        const val ACCENT_EMERALD_POP = "emerald-pop"
         const val ACCENT_CUSTOM = "custom"
 
         /** An accent value naming an app theme a plugin ships: `theme:<id>` (see `ContributedAppThemes`). */

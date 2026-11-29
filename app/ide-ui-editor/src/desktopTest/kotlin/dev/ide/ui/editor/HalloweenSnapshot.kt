@@ -31,7 +31,7 @@ import org.jetbrains.skia.EncodedImageFormat
 
 /**
  * The Halloween art, off-screen: the Home card in its three modes over the Pumpkin theme, a row of bats mid-
- * flap, and every caret style on the Pumpkin Patch scheme's paper. Art is right or wrong by eye, so the value
+ * flap, and every caret style on the Graveyard scheme's paper. Art is right or wrong by eye, so the value
  * here is the PNG; the assertion only catches a blank frame.
  */
 class HalloweenSnapshot {
@@ -41,7 +41,7 @@ class HalloweenSnapshot {
     fun theHalloweenArtRenders() {
         for (dark in listOf(true, false)) {
             val scene = ImageComposeScene(width = 822, height = 1500, density = Density(2f)) {
-                CodeAssistTheme(dark = dark, accent = CaAccent.Pumpkin, editorColorScheme = BuiltInColorSchemes.PUMPKIN) {
+                CodeAssistTheme(dark = dark, accent = CaAccent.Pumpkin, editorColorScheme = BuiltInColorSchemes.GRAVEYARD) {
                     Column(
                         Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -53,8 +53,8 @@ class HalloweenSnapshot {
                                 drawBat(Offset(size.width * (i + 0.5f) / 5f, size.height / 2f), size.height, flap = -1f + i * 0.5f, color = ink)
                             }
                         }
-                        val paper = if (dark) Color(0xFF1A1418) else Color(0xFFFFF7EE)
-                        val caret = if (dark) Color(0xFFFF8C1A) else Color(0xFFD35F00)
+                        val paper = if (dark) Color(0xFF121614) else Color(0xFFF3F5F2)
+                        val caret = if (dark) Color(0xFFB8F2C8) else Color(0xFF2F6B4A)
                         Row(Modifier.fillMaxWidth().background(paper).padding(16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                             for (style in CaretStyle.entries) {
                                 Canvas(Modifier.size(48.dp, 64.dp)) {

@@ -31,8 +31,22 @@ class AppThemeSettingsTest {
         val accent = page.controls().filterIsInstance<SettingControl.Choice>().first { it.key == "accent" }
         val options = accent.options.map { it.value }
         assertTrue("bench-b" in options, "Bench-B is an Accent choice")
-        assertEquals("aurora", options[options.indexOf("bench-b") - 1], "listed after Aurora, before Custom")
-        assertEquals("custom", options[options.indexOf("bench-b") + 1])
+        assertEquals("aurora", options[options.indexOf("bench-b") - 1], "listed after Aurora")
+        assertEquals("circuit", options[options.indexOf("bench-b") + 1], "the brand accents follow Bench-B")
+    }
+
+    @Test
+    fun brandAccentsAreKeptAndOffered() {
+        val page = BuiltInSettingsPages.all(analyticsAvailable = false).first { it.id == BuiltInSettingsPages.APPEARANCE }
+        val accent = page.controls().filterIsInstance<SettingControl.Choice>().first { it.key == "accent" }
+        val options = accent.options.map { it.value }
+        for (value in listOf("circuit", "leaf", "midnight-indigo", "emerald-pop")) {
+            prefs["settings.appearance.accent"] = value
+            assertEquals(value, store.load().accent, "the $value accent survives a load like any other")
+            assertTrue(value in options, "$value is an Accent choice")
+        }
+        assertEquals("bench-b", options[options.indexOf("circuit") - 1], "Circuit follows Bench-B")
+        assertEquals("custom", options[options.indexOf("emerald-pop") + 1], "Emerald Pop is the last brand accent, before Custom")
     }
 
     @Test

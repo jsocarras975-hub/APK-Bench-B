@@ -119,33 +119,8 @@ object BuiltInColorSchemes {
         ),
     )
 
-    // The two Halloween palettes are our own rather than ports. Each still pins its paper, for the same reason:
-    // a pumpkin orange on someone else's grey background is just an orange.
-
-    /** Jack-o'-lantern keywords, slime-green strings and witch's-hat purple numbers on a plum night. */
-    val PUMPKIN = EditorColorScheme(
-        id = "pumpkin", name = "Pumpkin Patch", builtIn = true,
-        dark = variant(
-            background = 0xFF1A1418, caret = 0xFFFF8C1A, selection = 0xFF4A2E52, currentLine = 0xFF231B22,
-            gutter = 0xFF6B5A66, gutterCurrent = 0xFFE8B98A, gutterBorder = 0xFF2A2129,
-            text = 0xFFE8DCCF, keyword = 0xFFFF8C1A, keywordBold = true, string = 0xFFA8D86A,
-            number = 0xFFC792EA, comment = 0xFF7D6E79, annotation = 0xFFFFCB6B, function = 0xFFFFB86C,
-            type = 0xFFD7A8FF, property = 0xFFF2A97E, variable = 0xFFE8DCCF, constant = 0xFFC792EA,
-            punctuation = 0xFFB8A9B3, label = 0xFFFFCB6B,
-            composable = 0xFFA8D86A, extension = 0xFFFFB86C, suspendFn = 0xFFD7A8FF, mutableVar = 0xFFE8DCCF,
-            control = 0xFFFF5F45, docComment = 0xFF9A8794,
-        ),
-        light = variant(
-            background = 0xFFFFF7EE, caret = 0xFFD35F00, selection = 0xFFF3D9C2, currentLine = 0xFFFCEFE2,
-            gutter = 0xFFB0A090, gutterCurrent = 0xFF5A3A28, gutterBorder = 0xFFF0E2D3,
-            text = 0xFF2E2226, keyword = 0xFFC45200, keywordBold = true, string = 0xFF4E7A12,
-            number = 0xFF7B3FB0, comment = 0xFF9C8C82, annotation = 0xFFA06A00, function = 0xFFB34700,
-            type = 0xFF6A35A0, property = 0xFFA0462E, variable = 0xFF2E2226, constant = 0xFF7B3FB0,
-            punctuation = 0xFF5E4E52, label = 0xFFA06A00,
-            composable = 0xFF4E7A12, extension = 0xFFB34700, suspendFn = 0xFF6A35A0, mutableVar = 0xFF2E2226,
-            control = 0xFFB3261E, docComment = 0xFF8A7A70,
-        ),
-    )
+    // Graveyard is our own rather than a port. It still pins its paper, for the same reason the
+    // ports do: a palette is half the paper it is printed on.
 
     /** Moonlit fog: ghost-green keywords, parchment strings and faded-red numbers on a cold green-black. */
     val GRAVEYARD = EditorColorScheme(
@@ -250,7 +225,57 @@ object BuiltInColorSchemes {
         ),
     )
 
-    val all: List<EditorColorScheme> = listOf(DEFAULT, DARCULA, ONE, SOLARIZED, GITHUB, PUMPKIN, GRAVEYARD, POLAR_NIGHT, COCOA, BENCH_B)
+    /** Pale-green nodes and bright emerald keywords on a dark green board — the Circuit accent's editor side. */
+    val CIRCUIT = EditorColorScheme(
+        id = "circuit", name = "Circuit", builtIn = true,
+        dark = variant(
+            background = 0xFF0C1F16, caret = 0xFF8FE3A8, selection = 0xFF1F4530, currentLine = 0xFF14301F,
+            gutter = 0xFF4E7A5C, gutterCurrent = 0xFFE6F4EA, gutterBorder = 0xFF183826,
+            text = 0xFFE6F4EA, keyword = 0xFF8FE3A8, keywordBold = true, string = 0xFFB9F2C6,
+            number = 0xFFF2CF7A, comment = 0xFF6E8A76, annotation = 0xFFB9B3E8, function = 0xFFE6F4EA,
+            type = 0xFF5AD07A, property = 0xFFB9B3E8, variable = 0xFFE6F4EA, constant = 0xFFF2CF7A,
+            punctuation = 0xFFB9D6C2, label = 0xFFB9B3E8,
+            composable = 0xFF8FE3A8, extension = 0xFF5AD07A, suspendFn = 0xFFB9B3E8, mutableVar = 0xFFE6F4EA,
+            docComment = 0xFF7FA38B,
+        ),
+        light = variant(
+            background = 0xFFF1F9F2, caret = 0xFF0E7A34, selection = 0xFFC9F5D4, currentLine = 0xFFE2F2E5,
+            gutter = 0xFF6E8A76, gutterCurrent = 0xFF22392C, gutterBorder = 0xFFD5E3D2,
+            text = 0xFF10231A, keyword = 0xFF0E7A34, keywordBold = true, string = 0xFF0F6B4A,
+            number = 0xFF8A6400, comment = 0xFF6E8A76, annotation = 0xFF4A4480, function = 0xFF10231A,
+            type = 0xFF0F6B4A, property = 0xFF4A4480, variable = 0xFF10231A, constant = 0xFF8A6400,
+            punctuation = 0xFF3F5546, label = 0xFF4A4480,
+            composable = 0xFF0F6B4A, extension = 0xFF10231A, suspendFn = 0xFF4A4480, mutableVar = 0xFF10231A,
+            docComment = 0xFF5F7A66,
+        ),
+    )
+
+    /** Forest emerald keywords and parchment strings on the deep greens — the Leaf accent's editor side. */
+    val LEAF = EditorColorScheme(
+        id = "leaf", name = "Leaf", builtIn = true,
+        dark = variant(
+            background = 0xFF0B1F12, caret = 0xFF3FAE5C, selection = 0xFF1E4A2D, currentLine = 0xFF12331E,
+            gutter = 0xFF4E6B55, gutterCurrent = 0xFFDCEEDF, gutterBorder = 0xFF173D25,
+            text = 0xFFDCEEDF, keyword = 0xFF3FAE5C, keywordBold = true, string = 0xFFD9C38C,
+            number = 0xFFF2CF7A, comment = 0xFF5F7A66, annotation = 0xFFA7B8E8, function = 0xFFE9F5EC,
+            type = 0xFF8FD6A6, property = 0xFF9CC9C0, variable = 0xFFDCEEDF, constant = 0xFFF2CF7A,
+            punctuation = 0xFF8AA892, label = 0xFFA7B8E8,
+            composable = 0xFF3FAE5C, extension = 0xFFE9F5EC, suspendFn = 0xFFB9A7E8, mutableVar = 0xFFDCEEDF,
+            docComment = 0xFF6E8A76,
+        ),
+        light = variant(
+            background = 0xFFF3F8F2, caret = 0xFF1E7A37, selection = 0xFFC4EDCB, currentLine = 0xFFE5EFE3,
+            gutter = 0xFF71856F, gutterCurrent = 0xFF24382A, gutterBorder = 0xFFD5E3D2,
+            text = 0xFF14251A, keyword = 0xFF1E7A37, keywordBold = true, string = 0xFF7A5C00,
+            number = 0xFFB03A3A, comment = 0xFF7A8A76, annotation = 0xFF3E5CA8, function = 0xFF14251A,
+            type = 0xFF0F6B4A, property = 0xFF42543F, variable = 0xFF14251A, constant = 0xFFB03A3A,
+            punctuation = 0xFF42543F, label = 0xFF3E5CA8,
+            composable = 0xFF0F6B4A, extension = 0xFF14251A, suspendFn = 0xFF5B4BB0, mutableVar = 0xFF14251A,
+            docComment = 0xFF6E7A66,
+        ),
+    )
+
+    val all: List<EditorColorScheme> = listOf(DEFAULT, DARCULA, ONE, SOLARIZED, GITHUB, GRAVEYARD, POLAR_NIGHT, COCOA, BENCH_B, CIRCUIT, LEAF)
 
     fun byId(id: String): EditorColorScheme? = all.firstOrNull { it.id == id }
 

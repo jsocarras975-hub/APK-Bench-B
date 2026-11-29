@@ -42,7 +42,7 @@ import dev.ide.ui.theme.colors.SchemeDefaults
  * The preset accent palettes. [Lime] is the default and the one the app's identity is built on: unlike
  * the other three it brings its own warm neutral ramp rather than tinting the shared one.
  */
-enum class CaAccent { Lime, Violet, Teal, Orange, Pumpkin, Aurora, BenchB }
+enum class CaAccent { Lime, Violet, Teal, Orange, Pumpkin, Aurora, BenchB, Circuit, Leaf, MidnightIndigo, EmeraldPop }
 
 @Immutable
 data class SyntaxColors(
@@ -302,6 +302,19 @@ fun caColors(dark: Boolean, accent: CaAccent): CodeAssistColors = when {
     // Bench-B: a bright emerald on the indigo night, a deep emerald on the pale indigo paper.
     dark && accent == CaAccent.BenchB -> darkColors(Color(0xFF5AD07A), Color(0xFF2FA84F))
     !dark && accent == CaAccent.BenchB -> lightColors(Color(0xFF1E7A37), Color(0xFF14662B))
+    // Circuit: the launcher mark's traces lit up — pale-green nodes on the dark board, a bright
+    // emerald hand on the pale green paper.
+    dark && accent == CaAccent.Circuit -> darkColors(Color(0xFF8FE3A8), Color(0xFF2FA84F))
+    !dark && accent == CaAccent.Circuit -> lightColors(Color(0xFF0E7A34), Color(0xFF0A5C28))
+    // Leaf: a mid forest emerald on the deep-green night, Bench-B's deep emerald on the leaf paper.
+    dark && accent == CaAccent.Leaf -> darkColors(Color(0xFF3FAE5C), Color(0xFF2FA84F))
+    !dark && accent == CaAccent.Leaf -> lightColors(Color(0xFF1E7A37), Color(0xFF14662B))
+    // Midnight Indigo: a lavender indigo on the night, a deep indigo on the paper.
+    dark && accent == CaAccent.MidnightIndigo -> darkColors(Color(0xFFA79BEB), Color(0xFF7A68E0))
+    !dark && accent == CaAccent.MidnightIndigo -> lightColors(Color(0xFF3D348B), Color(0xFF2C2470))
+    // Emerald Pop: the brand emerald at full volume, both sides of the day.
+    dark && accent == CaAccent.EmeraldPop -> darkColors(Color(0xFF2BEE86), Color(0xFF00C853))
+    !dark && accent == CaAccent.EmeraldPop -> lightColors(Color(0xFF00A651), Color(0xFF00843F))
     else -> lightColors(Color(0xFF1C9BBD), Color(0xFF137E9C))
 }
 

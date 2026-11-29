@@ -145,6 +145,50 @@ private val OrangeDark = AccentRoles(
     tertiaryContainer = Color(0xFF434A21), onTertiaryContainer = Color(0xFFDFE7B0),
 )
 
+// ---- Brand accent roles over the shared neutrals: Midnight Indigo and Emerald Pop ----
+//
+// These two are accents in the Violet/Teal/Orange sense — roles over the shared ramp — rather than
+// complete schemes: Midnight Indigo's identity is its deep indigo hand with emerald counters, and
+// Emerald Pop is the brand emerald (#2FA84F pushed to full saturation) with a violet counter-pop.
+
+private val MidnightIndigoLight = AccentRoles(
+    primary = Color(0xFF3D348B), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFD9D4F5), onPrimaryContainer = Color(0xFF17103D),
+    inversePrimary = Color(0xFFA79BEB),
+    secondary = Color(0xFF1E7A37), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFB9F2C6), onSecondaryContainer = Color(0xFF062B14),
+    tertiary = Color(0xFF0F6B4A), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFA8E6C9), onTertiaryContainer = Color(0xFF06301C),
+)
+private val MidnightIndigoDark = AccentRoles(
+    primary = Color(0xFFA79BEB), onPrimary = Color(0xFF1E1650),
+    primaryContainer = Color(0xFF3A2F7A), onPrimaryContainer = Color(0xFFDCD6FF),
+    inversePrimary = Color(0xFF3D348B),
+    secondary = Color(0xFF5AD07A), onSecondary = Color(0xFF062B14),
+    secondaryContainer = Color(0xFF14532A), onSecondaryContainer = Color(0xFFB9F2C6),
+    tertiary = Color(0xFF6FE0C8), onTertiary = Color(0xFF00382F),
+    tertiaryContainer = Color(0xFF005045), onTertiaryContainer = Color(0xFF8FF7DF),
+)
+
+private val EmeraldPopLight = AccentRoles(
+    primary = Color(0xFF00A651), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFA8F5C8), onPrimaryContainer = Color(0xFF00331A),
+    inversePrimary = Color(0xFF4DDB8F),
+    secondary = Color(0xFF00B8A9), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFB0F2EA), onSecondaryContainer = Color(0xFF00332E),
+    tertiary = Color(0xFF5B3DF0), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFDCD2FF), onTertiaryContainer = Color(0xFF1D0B52),
+)
+private val EmeraldPopDark = AccentRoles(
+    primary = Color(0xFF2BEE86), onPrimary = Color(0xFF00331A),
+    primaryContainer = Color(0xFF00753A), onPrimaryContainer = Color(0xFFC2FFDC),
+    inversePrimary = Color(0xFF00A651),
+    secondary = Color(0xFF2BE8D8), onSecondary = Color(0xFF00332E),
+    secondaryContainer = Color(0xFF00695F), onSecondaryContainer = Color(0xFFB0F2EA),
+    tertiary = Color(0xFFB79CFF), onTertiary = Color(0xFF2A1650),
+    tertiaryContainer = Color(0xFF4A2E8A), onTertiaryContainer = Color(0xFFE5DEFF),
+)
+
 // ---- Lime / plum: a COMPLETE scheme, not an accent over the shared neutrals ----
 //
 // The other three presets layer accent roles onto one violet-leaning neutral ramp. This one cannot: its
@@ -425,18 +469,160 @@ private val BenchBDark = darkColorScheme(
     errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
 )
 
+// ---- Circuit / bright emerald on a green-tinted board: the fifth COMPLETE scheme ----
+//
+// The launcher mark lit up: the primary runs bright (the #8FE3A8 of the icon's nodes is the dark
+// primary outright), and the neutrals lean green rather than Bench-B's indigo, so the two read as
+// siblings, not twins. Source colors: primary #2FA84F, highlights #8FE3A8.
+
+private val CircuitLight = lightColorScheme(
+    primary = Color(0xFF0E7A34), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFC9F5D4), onPrimaryContainer = Color(0xFF052B12),
+    inversePrimary = Color(0xFF8FE3A8),
+    secondary = Color(0xFF4A4480), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD8D5F2), onSecondaryContainer = Color(0xFF221D4D),
+    tertiary = Color(0xFF0F6B4A), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFA8E6C9), onTertiaryContainer = Color(0xFF06301C),
+    background = Color(0xFFF1F9F2),
+    onBackground = Color(0xFF10231A),
+    surface = Color(0xFFF1F9F2),
+    onSurface = Color(0xFF10231A),
+    surfaceVariant = Color(0xFFDDEEE0),
+    onSurfaceVariant = Color(0xFF3F5546),
+    surfaceTint = Color(0xFF0E7A34),
+    inverseSurface = Color(0xFF22392C),
+    inverseOnSurface = Color(0xFFE8F5EB),
+    outline = Color(0xFF6E8A76),
+    outlineVariant = Color(0xFFC2D8C8),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFFF1F9F2),
+    surfaceDim = Color(0xFFD2E2D5),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFEAF6EC),
+    surfaceContainer = Color(0xFFE2F2E5),
+    surfaceContainerHigh = Color(0xFFD9EDDD),
+    surfaceContainerHighest = Color(0xFFCFE8D4),
+    error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
+)
+
+private val CircuitDark = darkColorScheme(
+    primary = Color(0xFF8FE3A8), onPrimary = Color(0xFF052B12),
+    primaryContainer = Color(0xFF14532A), onPrimaryContainer = Color(0xFFC9F5D4),
+    inversePrimary = Color(0xFF0E7A34),
+    secondary = Color(0xFFB9B3E8), onSecondary = Color(0xFF2A2452),
+    secondaryContainer = Color(0xFF3A3370), onSecondaryContainer = Color(0xFFD8D5F2),
+    tertiary = Color(0xFF7FD8A8), onTertiary = Color(0xFF06301C),
+    tertiaryContainer = Color(0xFF0E5C33), onTertiaryContainer = Color(0xFFB9F2C6),
+    background = Color(0xFF0C1F16),
+    onBackground = Color(0xFFE6F4EA),
+    surface = Color(0xFF0C1F16),
+    onSurface = Color(0xFFE6F4EA),
+    surfaceVariant = Color(0xFF274434),
+    onSurfaceVariant = Color(0xFFB9D6C2),
+    surfaceTint = Color(0xFF8FE3A8),
+    inverseSurface = Color(0xFFE6F4EA),
+    inverseOnSurface = Color(0xFF22392C),
+    outline = Color(0xFF7FA38B),
+    outlineVariant = Color(0xFF2E4A38),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFF274434),
+    surfaceDim = Color(0xFF08170F),
+    surfaceContainerLowest = Color(0xFF08170F),
+    surfaceContainerLow = Color(0xFF10281B),
+    surfaceContainer = Color(0xFF14301F),
+    surfaceContainerHigh = Color(0xFF183826),
+    surfaceContainerHighest = Color(0xFF1F4530),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
+)
+
+// ---- Leaf / deep forest green: the sixth COMPLETE scheme ----
+//
+// The Leaf app icon's woods as a ground: in dark, the deep greens #0B1F12 / #07130B themselves are
+// the surfaces, with a mid forest emerald as the primary and parchment gold for the tertiary; in
+// light, a pale leaf paper with Bench-B's deep emerald hand. Source colors: primary #2FA84F,
+// surfaces #0B1F12 / #07130B.
+
+private val LeafLight = lightColorScheme(
+    primary = Color(0xFF1E7A37), onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFC4EDCB), onPrimaryContainer = Color(0xFF062B14),
+    inversePrimary = Color(0xFF3FAE5C),
+    secondary = Color(0xFF4A6B52), onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFD2E8D6), onSecondaryContainer = Color(0xFF12291A),
+    tertiary = Color(0xFF7A5C00), onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFF0E2B0), onTertiaryContainer = Color(0xFF2E2410),
+    background = Color(0xFFF3F8F2),
+    onBackground = Color(0xFF14251A),
+    surface = Color(0xFFF3F8F2),
+    onSurface = Color(0xFF14251A),
+    surfaceVariant = Color(0xFFDDE9DC),
+    onSurfaceVariant = Color(0xFF42543F),
+    surfaceTint = Color(0xFF1E7A37),
+    inverseSurface = Color(0xFF24382A),
+    inverseOnSurface = Color(0xFFE9F2E9),
+    outline = Color(0xFF71856F),
+    outlineVariant = Color(0xFFC3D2C0),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFFF3F8F2),
+    surfaceDim = Color(0xFFD6DFD3),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFEDF4EC),
+    surfaceContainer = Color(0xFFE5EFE3),
+    surfaceContainerHigh = Color(0xFFDEE9DB),
+    surfaceContainerHighest = Color(0xFFD5E3D2),
+    error = Color(0xFFBA1A1A), onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFFDAD6), onErrorContainer = Color(0xFF410002),
+)
+
+private val LeafDark = darkColorScheme(
+    primary = Color(0xFF3FAE5C), onPrimary = Color(0xFF04160A),
+    primaryContainer = Color(0xFF0E3A1E), onPrimaryContainer = Color(0xFFA9E8BC),
+    inversePrimary = Color(0xFF1E7A37),
+    secondary = Color(0xFF8FAE94), onSecondary = Color(0xFF12291A),
+    secondaryContainer = Color(0xFF24402C), onSecondaryContainer = Color(0xFFC9E6CF),
+    tertiary = Color(0xFFD9C38C), onTertiary = Color(0xFF2E2410),
+    tertiaryContainer = Color(0xFF4A3D1E), onTertiaryContainer = Color(0xFFF0E2B0),
+    background = Color(0xFF0B1F12),
+    onBackground = Color(0xFFDCEEDF),
+    surface = Color(0xFF0B1F12),
+    onSurface = Color(0xFFDCEEDF),
+    surfaceVariant = Color(0xFF1E3A26),
+    onSurfaceVariant = Color(0xFFA9C6AE),
+    surfaceTint = Color(0xFF3FAE5C),
+    inverseSurface = Color(0xFFDCEEDF),
+    inverseOnSurface = Color(0xFF1E3A26),
+    outline = Color(0xFF5F7A66),
+    outlineVariant = Color(0xFF24402C),
+    scrim = Color(0xFF000000),
+    surfaceBright = Color(0xFF24402C),
+    surfaceDim = Color(0xFF07130B),
+    surfaceContainerLowest = Color(0xFF07130B),
+    surfaceContainerLow = Color(0xFF0E2817),
+    surfaceContainer = Color(0xFF12331E),
+    surfaceContainerHigh = Color(0xFF173D25),
+    surfaceContainerHighest = Color(0xFF1E4A2D),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005),
+    errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
+)
+
 /** The fixed expressive [ColorScheme] for an [accent] in the given mode (the non-dynamic fallback). */
 fun expressiveColorScheme(accent: CaAccent, dark: Boolean): ColorScheme {
-    // Lime, Pumpkin, Aurora and Bench-B carry their own neutrals (see above) and return early; the rest share one ramp.
+    // Lime, Pumpkin, Aurora, Bench-B, Circuit and Leaf carry their own neutrals (see above) and return
+    // early; the rest share one ramp.
     if (accent == CaAccent.Lime) return if (dark) LimeDark else LimeLight
     if (accent == CaAccent.Pumpkin) return if (dark) PumpkinDark else PumpkinLight
     if (accent == CaAccent.Aurora) return if (dark) AuroraDark else AuroraLight
     if (accent == CaAccent.BenchB) return if (dark) BenchBDark else BenchBLight
+    if (accent == CaAccent.Circuit) return if (dark) CircuitDark else CircuitLight
+    if (accent == CaAccent.Leaf) return if (dark) LeafDark else LeafLight
     val roles = when (accent) {
         CaAccent.Violet -> if (dark) VioletDark else VioletLight
         CaAccent.Teal -> if (dark) TealDark else TealLight
         CaAccent.Orange -> if (dark) OrangeDark else OrangeLight
-        CaAccent.Lime, CaAccent.Pumpkin, CaAccent.Aurora, CaAccent.BenchB -> error("handled above")
+        CaAccent.MidnightIndigo -> if (dark) MidnightIndigoDark else MidnightIndigoLight
+        CaAccent.EmeraldPop -> if (dark) EmeraldPopDark else EmeraldPopLight
+        CaAccent.Lime, CaAccent.Pumpkin, CaAccent.Aurora, CaAccent.BenchB, CaAccent.Circuit, CaAccent.Leaf -> error("handled above")
     }
     return (if (dark) NeutralDark else NeutralLight).withAccent(roles)
 }

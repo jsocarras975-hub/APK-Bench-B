@@ -2423,9 +2423,10 @@ data class UiSettings(
  * [Dynamic] follows the device wallpaper (Material You, Android 12+; falls back to Violet elsewhere). A
  * preset / Custom always overrides wallpaper dynamic color.
  */
-// Bench-B is last on purpose: the accent travels by enum ordinal over the remote backend
-// (`RemoteIdeBackend` writes `accent.ordinal`), so an entry in the middle would renumber Custom.
-enum class UiAccent { Dynamic, Lime, Violet, Teal, Orange, Pumpkin, Aurora, Custom, BenchB }
+// Bench-B and the brand accents after it are last on purpose: the accent travels by enum ordinal over
+// the remote backend (`RemoteIdeBackend` writes `accent.ordinal`), so an entry in the middle would
+// renumber Custom. New accents are appended at the end, never inserted.
+enum class UiAccent { Dynamic, Lime, Violet, Teal, Orange, Pumpkin, Aurora, Custom, BenchB, Circuit, Leaf, MidnightIndigo, EmeraldPop }
 
 /**
  * A per-language code style profile the Code Style screen edits. Values are plain strings/ints/bools (preset,

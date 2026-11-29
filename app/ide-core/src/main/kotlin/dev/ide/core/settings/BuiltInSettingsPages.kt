@@ -227,6 +227,10 @@ object BuiltInSettingsPages {
                     SettingControl.Choice.Option(IdeSettings.ACCENT_ORANGE, "Orange (Legacy)"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_AURORA, "Aurora"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_BENCH_B, "Bench-B"),
+                    SettingControl.Choice.Option(IdeSettings.ACCENT_CIRCUIT, "Circuit"),
+                    SettingControl.Choice.Option(IdeSettings.ACCENT_LEAF, "Leaf"),
+                    SettingControl.Choice.Option(IdeSettings.ACCENT_MIDNIGHT_INDIGO, "Midnight Indigo"),
+                    SettingControl.Choice.Option(IdeSettings.ACCENT_EMERALD_POP, "Emerald Pop"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_CUSTOM, "Custom"),
                     // App themes plugins ship, after the IDE's own. Read per call, so a plugin's appear once its
                     // UI has loaded, and go when it is turned off.

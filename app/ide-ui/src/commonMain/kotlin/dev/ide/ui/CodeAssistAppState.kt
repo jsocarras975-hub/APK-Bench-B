@@ -1718,6 +1718,10 @@ internal fun accentOf(settings: UiSettings): CaAccent = when (settings.accent) {
     UiAccent.Pumpkin -> CaAccent.Pumpkin
     UiAccent.Aurora -> CaAccent.Aurora
     UiAccent.BenchB -> CaAccent.BenchB
+    UiAccent.Circuit -> CaAccent.Circuit
+    UiAccent.Leaf -> CaAccent.Leaf
+    UiAccent.MidnightIndigo -> CaAccent.MidnightIndigo
+    UiAccent.EmeraldPop -> CaAccent.EmeraldPop
     else -> CaAccent.Lime
 }
 
