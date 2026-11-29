@@ -115,6 +115,7 @@ import dev.ide.ui.generated.resources.buildc_tab_steps
 import dev.ide.ui.generated.resources.buildc_tab_logcat
 import dev.ide.ui.generated.resources.buildc_exit_fullscreen
 import dev.ide.ui.generated.resources.buildc_fullscreen
+import dev.ide.ui.generated.resources.buildc_logcat_crashes
 import dev.ide.ui.generated.resources.buildc_logcat_empty
 import dev.ide.ui.generated.resources.buildc_logcat_connected
 import dev.ide.ui.generated.resources.buildc_logcat_waiting
@@ -1176,8 +1177,15 @@ private fun LogcatTab(appLog: AppLogUi, onClear: () -> Unit) {
     var level by remember { mutableStateOf(LogLevelFilter.All) }
     var query by remember { mutableStateOf("") }
     var fullScreen by remember { mutableStateOf(false) }
+    // Crashes-only and the tag filter join the hoisted state for the same reason.
+    var crashesOnly by remember { mutableStateOf(false) }
+    var tag by remember { mutableStateOf<String?>(null) }
 
-    LogcatBody(appLog, level, { level = it }, query, { query = it }, onClear, fullScreen) { fullScreen = !fullScreen }
+    LogcatBody(
+        appLog, level, { level = it }, query, { query = it },
+        crashesOnly, { crashesOnly = it }, tag, { tag = it },
+        onClear, fullScreen,
+    ) { fullScreen = !fullScreen }
 
     // Full-screen overlay: the same live Logcat filling the whole window. Back / scrim tap dismisses.
     if (fullScreen) {
@@ -1187,15 +1195,19 @@ private fun LogcatTab(appLog: AppLogUi, onClear: () -> Unit) {
         ) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 Box(Modifier.fillMaxSize().padding(14.dp)) {
-                    LogcatBody(appLog, level, { level = it }, query, { query = it }, onClear, fullScreen = true) { fullScreen = false }
+                    LogcatBody(
+                        appLog, level, { level = it }, query, { query = it },
+                        crashesOnly, { crashesOnly = it }, tag, { tag = it },
+                        onClear, fullScreen = true,
+                    ) { fullScreen = false }
                 }
             }
         }
     }
 }
 
-/** The Logcat tab body — status, search, the full-screen toggle, level filters, and the list — shared by the
- *  inline and full-screen views (state is hoisted by [LogcatTab]). */
+/** The Logcat tab body — status, search, the full-screen toggle, level filters, crash summary, and the
+ *  list — shared by the inline and full-screen views (state is hoisted by [LogcatTab]). */
 @Composable
 private fun LogcatBody(
     appLog: AppLogUi,
@@ -1203,16 +1215,30 @@ private fun LogcatBody(
     onLevel: (LogLevelFilter) -> Unit,
     query: String,
     onQuery: (String) -> Unit,
+    crashesOnly: Boolean,
+    onCrashesOnly: (Boolean) -> Unit,
+    tag: String?,
+    onTag: (String?) -> Unit,
     onClear: () -> Unit,
     fullScreen: Boolean,
     onToggleFullScreen: () -> Unit,
 ) {
     val q = query.trim()
-    val filtered = remember(appLog.lines, level, q) {
+    val filtered = remember(appLog.lines, level, q, crashesOnly, tag) {
         appLog.lines.filter {
-            level.keep(it.level) && (q.isEmpty() || it.message.contains(q, true) || it.tag.contains(q, true))
+            level.keep(it.level) &&
+                (!crashesOnly || isCrashRecord(it)) &&
+                (tag == null || it.tag == tag) &&
+                (q.isEmpty() || it.message.contains(q, true) || it.tag.contains(q, true))
         }
     }
+    // The buffer only ever holds the watched app's logs (see AppLogChannel.watch), so "this app" needs
+    // no filter of its own — the package is in the status line. What narrows it further is the logcat
+    // tag: one chip per tag present in the buffer, mirroring the Logs viewer's source chips.
+    val tags = remember(appLog.lines) { appLog.lines.map { it.tag }.filter { it.isNotEmpty() }.distinct().sorted() }
+    val activeTag = tag?.takeIf { it in tags }
+    // The newest crash in the buffer, for the plain-language summary card below the filters.
+    val crash = remember(appLog.lines) { explainCrash(appLog.lines) }
 
     val wide = LocalWideConsole.current && !fullScreen
     Column(Modifier.fillMaxSize()) {
@@ -1225,6 +1251,8 @@ private fun LogcatBody(
             LogcatStatus(appLog)
             if (wide) {
                 LogLevelFilter.entries.forEach { f -> ConsoleChip(stringResource(f.label), f == level) { onLevel(f) } }
+                // Crashes only: just the `FATAL EXCEPTION` records, not every error line.
+                ConsoleChip(stringResource(Res.string.buildc_logcat_crashes), crashesOnly) { onCrashesOnly(!crashesOnly) }
                 Spacer(Modifier.weight(1f))
                 SearchField(query, onQuery, Modifier.width(WideSearchWidth))
             } else {
@@ -1257,8 +1285,21 @@ private fun LogcatBody(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 LogLevelFilter.entries.forEach { f -> ConsoleChip(stringResource(f.label), f == level) { onLevel(f) } }
+                ConsoleChip(stringResource(Res.string.buildc_logcat_crashes), crashesOnly) { onCrashesOnly(!crashesOnly) }
             }
         }
+        // Tag chips: one per tag present in the buffer (nothing shows while the buffer is empty or a
+        // tag's source never logged). Tapping the active tag again clears it.
+        if (tags.isNotEmpty()) {
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 6.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                tags.forEach { t -> ConsoleChip(t, t == activeTag) { onTag(if (t == activeTag) null else t) } }
+            }
+        }
+        // The newest crash, in plain words, above the raw log — only while a crash is in the buffer.
+        if (crash != null) CrashSummaryCard(crash, Modifier.padding(bottom = 8.dp))
         Box(
             if (wide) Modifier.weight(1f).fillMaxWidth().consoleListSurface()
             else Modifier.weight(1f).fillMaxWidth()

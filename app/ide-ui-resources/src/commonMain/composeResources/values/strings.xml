@@ -197,6 +197,7 @@ We never collect your code, file or project names, what you type, or anything th
         <item quantity="one">Opened %1$d week ago</item>
         <item quantity="other">Opened %1$d weeks ago</item>
     </plurals>
+    <string name="project_never_opened">Not opened yet</string>
     <plurals name="modules">
         <item quantity="one">%1$d module</item>
         <item quantity="other">%1$d modules</item>
@@ -396,6 +397,7 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="buildc_empty_log">Press Run to build &amp; run this module.</string>
     <string name="buildc_no_log_match">No log lines match.</string>
     <string name="buildc_logcat_empty">Run a debug app to see its logs here.</string>
+    <string name="buildc_logcat_crashes">Crashes</string>
     <string name="buildc_logcat_connected">Connected</string>
     <string name="buildc_logcat_waiting">Waiting for app…</string>
     <string name="buildc_logcat_idle">No app running</string>

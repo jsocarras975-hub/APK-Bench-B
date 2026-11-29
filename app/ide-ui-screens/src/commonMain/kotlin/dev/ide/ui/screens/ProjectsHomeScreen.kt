@@ -19,7 +19,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import dev.ide.ui.joinMeta
 import dev.ide.ui.platform.touchInput
 import dev.ide.ui.generated.resources.home_account
@@ -119,15 +118,6 @@ import dev.ide.ui.generated.resources.join_the_community_content
 import dev.ide.ui.generated.resources.project_opened_days
 import dev.ide.ui.generated.resources.project_opened_hours
 import dev.ide.ui.generated.resources.modules
-import dev.ide.ui.generated.resources.project_age_just_now
-import dev.ide.ui.generated.resources.project_kind_android
-import dev.ide.ui.generated.resources.project_kind_codeassist
-import dev.ide.ui.generated.resources.project_kind_files
-import dev.ide.ui.generated.resources.project_kind_gradle
-import dev.ide.ui.generated.resources.project_age_minutes
-import dev.ide.ui.generated.resources.project_age_hours
-import dev.ide.ui.generated.resources.project_age_days
-import dev.ide.ui.generated.resources.project_age_weeks
 import dev.ide.ui.generated.resources.project_opened_just_now
 import dev.ide.ui.generated.resources.project_opened_minutes
 import dev.ide.ui.generated.resources.project_opened_weeks
@@ -138,6 +128,7 @@ import dev.ide.ui.generated.resources.home_good_morning
 import dev.ide.ui.generated.resources.home_new_project
 import dev.ide.ui.generated.resources.home_open
 import dev.ide.ui.generated.resources.home_open_named
+import dev.ide.ui.generated.resources.project_never_opened
 import dev.ide.ui.generated.resources.home_resume_title
 import dev.ide.ui.generated.resources.home_seg_projects
 import dev.ide.ui.generated.resources.home_seg_saved
@@ -813,21 +804,29 @@ private fun LocalProjectCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                // One line, not three rows. The card used to carry the path, two chips, the opened-ago
-                // text, a chevron AND two buttons; the chevron and the Open button did the same thing,
-                // which is the "which do I tap" problem users reported. Kind, then size, then age: what the
-                // project is comes before how big it is.
+                // Just the name and when it was last opened — nothing else competes for the row.
+                // The kind, module count and path used to crowd this line; they are still one tap away
+                // inside the project, and the list is sorted by last opened, so the top card is the
+                // project to continue.
                 Text(
-                    listOfNotNull(
-                        kindLabel(project),
-                        moduleLabel(project.moduleCount),
-                        relativeAge(project.lastOpened, now),
-                    ).joinMeta(),
+                    relativeOpened(project.lastOpened, now)
+                        ?: stringResource(Res.string.project_never_opened),
                     style = MaterialTheme.typography.bodySmall,
                     color = c.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 1.dp),
+                )
+            }
+            // One clear action: Open. Tapping the row does the same thing, but the button says so —
+            // the card used to hide "open" behind the row tap and an overflow menu, which is the
+            // "which do I tap" problem users reported.
+            TextButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                Text(
+                    stringResource(Res.string.home_open),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = c.primary,
+                    maxLines = 1,
                 )
             }
             // Everything that is not "open this project" lives behind one control. Tapping the row opens.
@@ -1284,49 +1283,10 @@ private fun symbolForProject(project: ProjectInfo): Char = when {
 }
 
 @Composable
-private fun kindLabel(project: ProjectInfo): String = stringResource(
-    when {
-        project.isAndroid -> Res.string.project_kind_android
-        project.compatibility -> Res.string.project_kind_gradle
-        // A cloned folder nothing recognized is listed so the user can reach it, but calling it a CodeAssist
-        // project would be the same claim that made a clone confusing in the first place.
-        project.unrecognized -> Res.string.project_kind_files
-        else -> Res.string.project_kind_codeassist
-    },
-)
-
-@Composable
 private fun moduleLabel(count: Int): String = pluralStringResource(Res.plurals.modules, count, count)
 
-/** Drop the leading path components so the project folder — the identifying part — always survives. */
-private fun shortenPath(path: String, maxSegments: Int = 2): String {
-    val parts = path.trimEnd('/').split('/').filter { it.isNotEmpty() }
-    if (parts.size <= maxSegments) return path
-    return "…/" + parts.takeLast(maxSegments).joinToString("/")
-}
-
-/**
- * "Opened 2h ago", bucketed to the largest unit that still reads as a duration.
- *
- * Moved here from the project picker this screen replaces; the lesson-track and export screens do not use
- * it, so it stays private to Home.
- */
-@Composable
-private fun relativeAge(lastOpened: Long, now: Long): String? {
-    if (lastOpened <= 0L) return null
-    val diff = (now - lastOpened).coerceAtLeast(0L)
-    val minutes = (diff / 60_000L).toInt()
-    val hours = (diff / 3_600_000L).toInt()
-    val days = (diff / 86_400_000L).toInt()
-    val weeks = (diff / 604_800_000L).toInt()
-    return when {
-        minutes < 1 -> stringResource(Res.string.project_age_just_now)
-        hours < 1 -> pluralStringResource(Res.plurals.project_age_minutes, minutes, minutes)
-        days < 1 -> pluralStringResource(Res.plurals.project_age_hours, hours, hours)
-        weeks < 1 -> pluralStringResource(Res.plurals.project_age_days, days, days)
-        else -> pluralStringResource(Res.plurals.project_age_weeks, weeks, weeks)
-    }
-}
+// kindLabel, relativeAge and shortenPath were removed with the picker simplification: the cards and
+// rows now show only the name and the last-opened date, so nothing reads the kind, the age, or the path.
 
 @Composable
 private fun relativeOpened(lastOpened: Long, now: Long): String? {
@@ -1350,9 +1310,6 @@ private val ProjectsWideBreakpoint = 600.dp
 
 /** The wide list's maximum width: past this, rows only spread their columns further apart. */
 private val ProjectsWideMaxWidth = 1120.dp
-
-/** From this width the wide rows also show the kind and module count as a column of their own. */
-private val ProjectsKindColumnBreakpoint = 760.dp
 
 /** Below this width the header's secondary buttons drop their labels so the title is not squeezed out. */
 private val ProjectsLabelledActionsBreakpoint = 900.dp
@@ -1403,7 +1360,6 @@ private fun WideProjectsHome(
     BoxWithConstraints(Modifier.fillMaxSize().background(c.background)) {
         HalloweenBackdrop()
         WinterBackdrop()
-        val showKind = maxWidth >= ProjectsKindColumnBreakpoint
         // Below this the labelled Import and Clone buttons leave no room for the title, which was cut to
         // "Your ...". They keep their icons and the primary action keeps its label.
         val compactActions = maxWidth < ProjectsLabelledActionsBreakpoint
@@ -1503,7 +1459,6 @@ private fun WideProjectsHome(
                     index = i,
                     now = now,
                     icon = projectIconImage(project, icons, loadIcon, loadIconImage),
-                    showKind = showKind,
                     onOpen = { onOpen(project) },
                     onShare = onExportProject?.let { export -> { export(project) } },
                     onDelete = onRequestDelete?.let { request -> { request(project) } },
@@ -1596,7 +1551,6 @@ private fun DenseProjectRow(
     index: Int,
     now: Long,
     icon: ImageBitmap?,
-    showKind: Boolean,
     onOpen: () -> Unit,
     onShare: (() -> Unit)?,
     onDelete: (() -> Unit)?,
@@ -1630,34 +1584,26 @@ private fun DenseProjectRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            // Shortened from the front, so the project's own folder at the end of the path always shows
-            // (TextOverflow.StartEllipsis is not honoured on every target, so the cut is done here).
+            // Name over last-opened, like the phone card: the path and kind columns are gone, and the
+            // separate age column with them — one date line is the whole second line.
             Text(
-                shortenPath(project.rootPath, maxSegments = 4),
+                relativeOpened(project.lastOpened, now)
+                    ?: stringResource(Res.string.project_never_opened),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        if (showKind) {
+        // One clear action: Open. The row tap does the same thing, but the button says so.
+        TextButton(onClick = onOpen, contentPadding = PaddingValues(horizontal = 8.dp)) {
             Text(
-                listOf(kindLabel(project), moduleLabel(project.moduleCount)).joinMeta(),
-                style = MaterialTheme.typography.bodySmall,
-                color = c.onSurfaceVariant,
+                stringResource(Res.string.home_open),
+                style = MaterialTheme.typography.labelLarge,
+                color = c.primary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(170.dp),
             )
         }
-        Text(
-            relativeAge(project.lastOpened, now).orEmpty(),
-            style = MaterialTheme.typography.bodySmall,
-            color = c.outline,
-            maxLines = 1,
-            textAlign = TextAlign.End,
-            modifier = Modifier.width(110.dp),
-        )
         if (onShare != null || onDelete != null || onRename != null) {
             Box(Modifier.alpha(if (hovered || menuOpen || touchInput) 1f else 0f)) {
                 IconButtonCa(CaIcons.ellipsis, stringResource(Res.string.home_more_actions), { menuOpen = true }, iconSize = 18, boxSize = 36)

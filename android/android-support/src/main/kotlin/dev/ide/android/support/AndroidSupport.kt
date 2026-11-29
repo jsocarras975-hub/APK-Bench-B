@@ -2,7 +2,10 @@ package dev.ide.android.support
 
 import dev.ide.android.support.templates.AndroidAppTemplate
 import dev.ide.android.support.templates.AndroidLibraryTemplate
+import dev.ide.android.support.templates.FileEncrypterAppTemplate
+import dev.ide.android.support.templates.FileToolsAppTemplate
 import dev.ide.android.support.templates.Game2048SampleTemplate
+import dev.ide.android.support.templates.PasswordManagerAppTemplate
 import dev.ide.android.support.templates.JetpackComposeAppTemplate
 import dev.ide.android.support.templates.MaterialYouAppTemplate
 import dev.ide.android.support.templates.MemoryMatchSampleTemplate
@@ -41,6 +44,11 @@ object AndroidSupport {
         templates.register(MaterialYouAppTemplate, PLUGIN)
         templates.register(JetpackComposeAppTemplate, PLUGIN)
         templates.register(AndroidLibraryTemplate, PLUGIN)
+        // Juan's app templates: starters shaped like the apps he builds (encrypter, password
+        // manager, file tools) — Kotlin-only, dependency-free, each a working feature skeleton.
+        templates.register(FileEncrypterAppTemplate, PLUGIN)
+        templates.register(PasswordManagerAppTemplate, PLUGIN)
+        templates.register(FileToolsAppTemplate, PLUGIN)
     }
 
     /** Contribute the Jetpack Compose sample games (Snake, Tic-Tac-Toe, Memory Match, 2048) as sample projects. */
