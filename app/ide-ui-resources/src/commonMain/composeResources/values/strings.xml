@@ -1691,6 +1691,17 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="settings_no_settings_available">No settings available.</string>
     <string name="settings_all_settings">All settings</string>
     <string name="settings_backup_ready">Backup ready</string>
+    <string name="settings_backup_encrypted_title">Back up now</string>
+    <string name="settings_backup_passphrase">Passphrase</string>
+    <string name="settings_backup_passphrase_confirm">Type it again</string>
+    <string name="settings_backup_passphrase_mismatch">The two passphrases don’t match.</string>
+    <string name="settings_backup_need_passphrase">Type a passphrase first.</string>
+    <string name="settings_backup_keystore_note">This backup holds your signing keys. Anyone with the file and the passphrase can sign apps as you — keep the file somewhere safe.</string>
+    <string name="settings_backup_share">Share backup</string>
+    <string name="settings_restore_title">Restore from backup</string>
+    <string name="settings_restore_passphrase">The backup’s passphrase</string>
+    <string name="settings_restore_done_title">Restore finished</string>
+    <string name="settings_restore_pick_unavailable">This device can’t pick a backup file.</string>
     <string name="settings_inspections_for_language">%1$s inspections</string>
     <string name="insp_off_slow">Turned off for slowing the editor: “%1$s” from %2$s</string>
     <string name="insp_off_failing">Turned off after failing repeatedly: “%1$s” from %2$s</string>

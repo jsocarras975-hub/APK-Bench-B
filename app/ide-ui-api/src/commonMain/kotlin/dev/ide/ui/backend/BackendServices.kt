@@ -884,6 +884,21 @@ interface ProjectService {
     suspend fun backupProjects(): String? = null
 
     /**
+     * Back up everything — projects, built APKs, signing keystores and settings — into ONE encrypted
+     * `.benchb` file locked with [passphrase]. The passphrase is never stored. [error] is set when the
+     * backup could not be made at all.
+     */
+    suspend fun backupEncrypted(passphrase: String): UiEncryptedBackupResult? = null
+
+    /**
+     * Restore an encrypted backup: the passphrase opens it, projects land unless one of the same name
+     * already exists (then it is listed under [UiEncryptedRestoreResult.skippedProjects] and left
+     * untouched), and the same goes for keystores. [error] is set when the backup could not be opened
+     * at all — a wrong passphrase restores nothing.
+     */
+    suspend fun restoreEncrypted(path: String, passphrase: String): UiEncryptedRestoreResult? = null
+
+    /**
      * A breakdown of what's using disk under the app storage root — total plus per-category sizes and
      * per-project sizes — for the Storage screen's usage graph. Walks the managed storage, so it suspends
      * off the main thread. Null when the backend has no project manager.

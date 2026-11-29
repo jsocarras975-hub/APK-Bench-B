@@ -42,7 +42,7 @@ import dev.ide.ui.theme.colors.SchemeDefaults
  * The preset accent palettes. [Lime] is the default and the one the app's identity is built on: unlike
  * the other three it brings its own warm neutral ramp rather than tinting the shared one.
  */
-enum class CaAccent { Lime, Violet, Teal, Orange, Pumpkin, Aurora }
+enum class CaAccent { Lime, Violet, Teal, Orange, Pumpkin, Aurora, BenchB }
 
 @Immutable
 data class SyntaxColors(
@@ -299,6 +299,9 @@ fun caColors(dark: Boolean, accent: CaAccent): CodeAssistColors = when {
     // Aurora: an aurora teal on the navy night, a deep teal on the clear paper.
     dark && accent == CaAccent.Aurora -> darkColors(Color(0xFF6FE0C8), Color(0xFF4FCDB2))
     !dark && accent == CaAccent.Aurora -> lightColors(Color(0xFF0E7A6A), Color(0xFF0A6457))
+    // Bench-B: a bright emerald on the indigo night, a deep emerald on the pale indigo paper.
+    dark && accent == CaAccent.BenchB -> darkColors(Color(0xFF5AD07A), Color(0xFF2FA84F))
+    !dark && accent == CaAccent.BenchB -> lightColors(Color(0xFF1E7A37), Color(0xFF14662B))
     else -> lightColors(Color(0xFF1C9BBD), Color(0xFF137E9C))
 }
 

@@ -286,6 +286,35 @@ data class UiApkInfo(
     val dexCount: Int = 0,
 )
 
+/** What one encrypted backup holds, as the Backup & restore page reports it. [error] is set instead of
+ *  a path when the backup could not be made at all. */
+data class UiEncryptedBackupResult(
+    val path: String = "",
+    val projects: Int = 0,
+    val apks: Int = 0,
+    val keystores: Int = 0,
+    val settingsKeys: Int = 0,
+    /** Plain-words names of anything that could not be included; the rest still went in. */
+    val skipped: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+/** What restoring an encrypted backup did. [error] is set when the backup could not be opened at all
+ *  (a wrong passphrase, or a file that is not a backup from this app) — nothing was restored then. */
+data class UiEncryptedRestoreResult(
+    val projects: List<String> = emptyList(),
+    /** Projects that already existed, left untouched. */
+    val skippedProjects: List<String> = emptyList(),
+    val apks: Int = 0,
+    val keystores: Int = 0,
+    /** Keystores already registered, left untouched. */
+    val skippedKeystores: List<String> = emptyList(),
+    val settingsKeys: Int = 0,
+    /** Per-file problems found while restoring. */
+    val skipped: List<String> = emptyList(),
+    val error: String? = null,
+)
+
 // ---- Projects Store DTOs ----
 
 /**
@@ -2394,7 +2423,9 @@ data class UiSettings(
  * [Dynamic] follows the device wallpaper (Material You, Android 12+; falls back to Violet elsewhere). A
  * preset / Custom always overrides wallpaper dynamic color.
  */
-enum class UiAccent { Dynamic, Lime, Violet, Teal, Orange, Pumpkin, Aurora, Custom }
+// Bench-B is last on purpose: the accent travels by enum ordinal over the remote backend
+// (`RemoteIdeBackend` writes `accent.ordinal`), so an entry in the middle would renumber Custom.
+enum class UiAccent { Dynamic, Lime, Violet, Teal, Orange, Pumpkin, Aurora, Custom, BenchB }
 
 /**
  * A per-language code style profile the Code Style screen edits. Values are plain strings/ints/bools (preset,

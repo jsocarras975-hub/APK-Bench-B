@@ -720,6 +720,7 @@ internal class SettingsBackend(private val ctx: BackendContext) : SettingsServic
             IdeSettings.ACCENT_ORANGE -> UiAccent.Orange
             IdeSettings.ACCENT_PUMPKIN -> UiAccent.Pumpkin
             IdeSettings.ACCENT_AURORA -> UiAccent.Aurora
+            IdeSettings.ACCENT_BENCH_B -> UiAccent.BenchB
             IdeSettings.ACCENT_CUSTOM -> UiAccent.Custom
             IdeSettings.ACCENT_VIOLET -> UiAccent.Violet
             else -> UiAccent.Lime

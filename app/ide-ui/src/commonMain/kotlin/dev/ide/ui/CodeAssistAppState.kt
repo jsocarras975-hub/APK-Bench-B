@@ -1717,6 +1717,7 @@ internal fun accentOf(settings: UiSettings): CaAccent = when (settings.accent) {
     UiAccent.Violet -> CaAccent.Violet
     UiAccent.Pumpkin -> CaAccent.Pumpkin
     UiAccent.Aurora -> CaAccent.Aurora
+    UiAccent.BenchB -> CaAccent.BenchB
     else -> CaAccent.Lime
 }
 

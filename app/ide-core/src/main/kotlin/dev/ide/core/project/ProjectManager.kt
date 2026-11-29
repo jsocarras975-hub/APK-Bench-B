@@ -1324,6 +1324,35 @@ class ProjectManager private constructor(
         return dest
     }
 
+    /**
+     * The encrypted backup: one `.benchb` file holding the projects, the My APKs library with the built
+     * files, the signing keystores, and the app settings, locked with [passphrase] — see
+     * [EncryptedBackup]. Written under `<home>/exports`; the caller hands it to the share sheet.
+     */
+    fun exportEncryptedBackup(passphrase: String): EncryptedBackupResult =
+        EncryptedBackup.create(
+            passphrase = passphrase,
+            roots = backupRoots,
+            homeDir = homeDir,
+            prefsFile = prefsFile,
+            keystoreRegistry = keystoreRegistry(),
+            builtApkLibrary = builtApkLibrary,
+            isExcluded = ::isExcluded,
+        )
+
+    /** Restore an encrypted backup made by [exportEncryptedBackup]. See [EncryptedBackup]. */
+    fun restoreEncryptedBackup(archivePath: String, passphrase: String): EncryptedRestoreResult =
+        EncryptedBackup.restore(
+            archivePath = archivePath,
+            passphrase = passphrase,
+            projectsRoot = projectsRoot,
+            homeDir = homeDir,
+            keystoreRegistry = keystoreRegistry(),
+            keystoreDir = homeDir.resolve("keystores"),
+            builtApkLibrary = builtApkLibrary,
+            setPreferences = ::setPreferences,
+        )
+
     /** Bulky/derived/bundled files that don't belong in a project backup. */
     private fun isExcluded(root: Path, file: Path): Boolean {
         val name = file.fileName.toString()

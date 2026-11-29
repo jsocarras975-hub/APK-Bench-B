@@ -225,7 +225,32 @@ object BuiltInColorSchemes {
         ),
     )
 
-    val all: List<EditorColorScheme> = listOf(DEFAULT, DARCULA, ONE, SOLARIZED, GITHUB, PUMPKIN, GRAVEYARD, POLAR_NIGHT, COCOA)
+    /** Emerald keywords and strings on the Bench-B indigo — the editor side of the Bench-B app theme. */
+    val BENCH_B = EditorColorScheme(
+        id = "bench-b", name = "Bench-B", builtIn = true,
+        dark = variant(
+            background = 0xFF231C50, caret = 0xFF5AD07A, selection = 0xFF3A3370, currentLine = 0xFF2C245F,
+            gutter = 0xFF6E68A0, gutterCurrent = 0xFFEDECF5, gutterBorder = 0xFF332B6B,
+            text = 0xFFEDECF5, keyword = 0xFF5AD07A, keywordBold = true, string = 0xFFA8E6C9,
+            number = 0xFFF2CF7A, comment = 0xFF8A86B3, annotation = 0xFFB9B3E8, function = 0xFFEDECF5,
+            type = 0xFF7FD8A8, property = 0xFFB9B3E8, variable = 0xFFEDECF5, constant = 0xFFF2CF7A,
+            punctuation = 0xFFC6C3DE, label = 0xFFB9B3E8,
+            composable = 0xFF5AD07A, extension = 0xFF7FD8A8, suspendFn = 0xFFB9B3E8, mutableVar = 0xFFEDECF5,
+            docComment = 0xFF9A95C2,
+        ),
+        light = variant(
+            background = 0xFFF4F3FA, caret = 0xFF1E7A37, selection = 0xFFD8D5F2, currentLine = 0xFFE9E7F5,
+            gutter = 0xFF8A86B3, gutterCurrent = 0xFF2E2A55, gutterBorder = 0xFFDCD9EC,
+            text = 0xFF1E1A3D, keyword = 0xFF1E7A37, keywordBold = true, string = 0xFF0F6B4A,
+            number = 0xFF8A6400, comment = 0xFF7A76A3, annotation = 0xFF4A4480, function = 0xFF1E1A3D,
+            type = 0xFF0F6B4A, property = 0xFF4A4480, variable = 0xFF1E1A3D, constant = 0xFF8A6400,
+            punctuation = 0xFF47436A, label = 0xFF4A4480,
+            composable = 0xFF0F6B4A, extension = 0xFF1E1A3D, suspendFn = 0xFF4A4480, mutableVar = 0xFF1E1A3D,
+            docComment = 0xFF6E6A94,
+        ),
+    )
+
+    val all: List<EditorColorScheme> = listOf(DEFAULT, DARCULA, ONE, SOLARIZED, GITHUB, PUMPKIN, GRAVEYARD, POLAR_NIGHT, COCOA, BENCH_B)
 
     fun byId(id: String): EditorColorScheme? = all.firstOrNull { it.id == id }
 

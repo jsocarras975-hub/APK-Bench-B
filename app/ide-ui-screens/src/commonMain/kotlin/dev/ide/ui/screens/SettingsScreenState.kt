@@ -9,6 +9,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import dev.ide.ui.backend.IdeBackend
+import dev.ide.ui.backend.UiEncryptedBackupResult
+import dev.ide.ui.backend.UiEncryptedRestoreResult
 import dev.ide.ui.backend.UiSettingControl
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -80,6 +82,24 @@ internal class SettingsScreenState(
         scope.launch {
             backend.projects.backupProjects()?.let(share)
             show(SettingsToast.BackupReady)
+        }
+    }
+
+    /** Run an encrypted backup with [passphrase]; [onResult] gets the outcome (its `error` set on failure). */
+    fun backupEncrypted(passphrase: String, onResult: (UiEncryptedBackupResult) -> Unit) {
+        scope.launch {
+            val result = backend.projects.backupEncrypted(passphrase)
+            if (result != null) onResult(result)
+            else show(SettingsToast.Message("Couldn't make the backup."))
+        }
+    }
+
+    /** Restore an encrypted backup at [path] with [passphrase]; [onResult] gets the outcome. */
+    fun restoreEncrypted(path: String, passphrase: String, onResult: (UiEncryptedRestoreResult) -> Unit) {
+        scope.launch {
+            val result = backend.projects.restoreEncrypted(path, passphrase)
+            if (result != null) onResult(result)
+            else show(SettingsToast.Message("Couldn't restore the backup."))
         }
     }
 

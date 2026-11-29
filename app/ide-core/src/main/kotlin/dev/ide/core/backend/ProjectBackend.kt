@@ -42,6 +42,8 @@ import dev.ide.ui.backend.UiOpenTab
 import dev.ide.ui.backend.UiPreflightIssue
 import dev.ide.ui.backend.UiOpenTabs
 import dev.ide.ui.backend.UiConvertResult
+import dev.ide.ui.backend.UiEncryptedBackupResult
+import dev.ide.ui.backend.UiEncryptedRestoreResult
 import dev.ide.ui.backend.UiProjectFolderKind
 import dev.ide.ui.backend.UiProjectResult
 import dev.ide.ui.backend.UiProjectTemplate
@@ -265,6 +267,33 @@ internal class ProjectBackend(
     override suspend fun backupProjects(): String? {
         val mgr = ctx.manager ?: return null
         return withContext(Dispatchers.IO) { runCatching { mgr.exportBackup().toString() }.getOrNull() }
+    }
+
+    override suspend fun backupEncrypted(passphrase: String): UiEncryptedBackupResult? {
+        val mgr = ctx.manager ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching { mgr.exportEncryptedBackup(passphrase) }.getOrNull()?.let {
+                UiEncryptedBackupResult(
+                    path = it.path, projects = it.projects, apks = it.apks,
+                    keystores = it.keystores, settingsKeys = it.settingsKeys,
+                    skipped = it.skipped, error = it.error,
+                )
+            }
+        }
+    }
+
+    override suspend fun restoreEncrypted(path: String, passphrase: String): UiEncryptedRestoreResult? {
+        val mgr = ctx.manager ?: return null
+        return withContext(Dispatchers.IO) {
+            runCatching { mgr.restoreEncryptedBackup(path, passphrase) }.getOrNull()?.let {
+                UiEncryptedRestoreResult(
+                    projects = it.projects, skippedProjects = it.skippedProjects,
+                    apks = it.apks, keystores = it.keystores,
+                    skippedKeystores = it.skippedKeystores, settingsKeys = it.settingsKeys,
+                    skipped = it.skipped, error = it.error,
+                )
+            }
+        }
     }
 
     // ---- storage usage + cleanup ----

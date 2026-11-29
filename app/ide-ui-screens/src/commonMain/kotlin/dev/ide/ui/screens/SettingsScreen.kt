@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -42,15 +43,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.backend.FileActions
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiAutoDisabledInspection
+import dev.ide.ui.backend.UiEncryptedBackupResult
+import dev.ide.ui.backend.UiEncryptedRestoreResult
 import dev.ide.ui.backend.UiInspection
 import dev.ide.ui.backend.UiSettingControl
 import dev.ide.ui.backend.UiSettingsPage
 import dev.ide.ui.backend.UiSeverity
+import dev.ide.ui.dialog.AlertDialog
 import dev.ide.ui.components.ExpressiveScaffold
 import dev.ide.ui.components.AdvancedGroup
 import dev.ide.ui.components.CaSwitch
@@ -70,8 +75,21 @@ import dev.ide.ui.components.SettingsToggleRow
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.back
 import dev.ide.ui.generated.resources.build_notif_enabled
+import dev.ide.ui.generated.resources.close
+import dev.ide.ui.generated.resources.home_cancel
 import dev.ide.ui.generated.resources.settings_all_settings
+import dev.ide.ui.generated.resources.settings_backup_encrypted_title
+import dev.ide.ui.generated.resources.settings_backup_keystore_note
+import dev.ide.ui.generated.resources.settings_backup_need_passphrase
+import dev.ide.ui.generated.resources.settings_backup_passphrase
+import dev.ide.ui.generated.resources.settings_backup_passphrase_confirm
+import dev.ide.ui.generated.resources.settings_backup_passphrase_mismatch
 import dev.ide.ui.generated.resources.settings_backup_ready
+import dev.ide.ui.generated.resources.settings_backup_share
+import dev.ide.ui.generated.resources.settings_restore_done_title
+import dev.ide.ui.generated.resources.settings_restore_passphrase
+import dev.ide.ui.generated.resources.settings_restore_pick_unavailable
+import dev.ide.ui.generated.resources.settings_restore_title
 import dev.ide.ui.generated.resources.insp_row_off_slow
 import dev.ide.ui.generated.resources.insp_row_off_failing
 import dev.ide.ui.generated.resources.insp_turn_back_on
@@ -97,6 +115,9 @@ private const val ACTION_VIEW_LOGS = "viewLogs"
 /** The AI page's "manage providers" button; the agent plugin's screen at [dev.ide.ui.backend.AgentService.SCREEN_PROVIDERS]. */
 private const val ACTION_AI_PROVIDERS = "openProviders"
 private const val ACTION_BACKUP = "backup"
+/** "Backup & restore" page actions: one encrypted backup file, locked with a passphrase. */
+private const val ACTION_BACKUP_ENCRYPTED = "backupEncrypted"
+private const val ACTION_RESTORE_ENCRYPTED = "restoreEncrypted"
 /** Build Runtime page action: re-request the runtime notification permission (mirrors
  *  `BuiltInSettingsPages.BUILD_NOTIFICATIONS`). Needs the platform permission launcher, so it's handled here. */
 private const val ACTION_BUILD_NOTIFICATIONS = "buildNotifications"
@@ -144,6 +165,14 @@ fun SettingsScreen(
     val notifController = rememberNotificationPermissionController()
     val openPluginScreen = dev.ide.ui.LocalPluginNavigator.current
 
+    // The encrypted backup dialogs (Backup & restore page): passphrase entry, then the result.
+    var backupPassphraseDialog by remember { mutableStateOf(false) }
+    var restorePassphraseDialog by remember { mutableStateOf(false) }
+    var restorePath by remember { mutableStateOf<String?>(null) }
+    var backupResult by remember { mutableStateOf<UiEncryptedBackupResult?>(null) }
+    var restoreResult by remember { mutableStateOf<UiEncryptedRestoreResult?>(null) }
+    val restorePickUnavailable = stringResource(Res.string.settings_restore_pick_unavailable)
+
     val onSet: (String, String, String) -> Unit = { pageId, key, encoded ->
         state.set(pageId, key, encoded, onSettingsChanged)
     }
@@ -152,6 +181,19 @@ fun SettingsScreen(
             ACTION_VIEW_LOGS -> onOpenLogs()
             ACTION_AI_PROVIDERS -> openPluginScreen(dev.ide.ui.backend.AgentService.SCREEN_PROVIDERS)
             ACTION_BACKUP -> state.backupProjects(fileActions::share)
+            ACTION_BACKUP_ENCRYPTED -> backupPassphraseDialog = true
+            ACTION_RESTORE_ENCRYPTED -> {
+                if (!fileActions.canPickFile) {
+                    state.show(SettingsToast.Message(restorePickUnavailable))
+                } else {
+                    fileActions.pickFile(listOf("benchb")) { picked ->
+                        if (picked != null) {
+                            restorePath = picked
+                            restorePassphraseDialog = true
+                        }
+                    }
+                }
+            }
             // Re-request the notification permission; if the OS won't re-prompt (permanently denied), route to
             // the app's notification settings so the user can still enable it. Isolated builds resume on the
             // next project open (same as toggling "Build in a separate process" — see BuildNotificationGate).
@@ -187,8 +229,205 @@ fun SettingsScreen(
                 SettingsToast.NotificationsEnabled -> stringResource(Res.string.build_notif_enabled)
             }
             ToastBar(toastText, Modifier.align(Alignment.BottomCenter))
+            if (backupPassphraseDialog) {
+                EncryptedBackupPassphraseDialog(
+                    onDismiss = { backupPassphraseDialog = false },
+                    onConfirm = { passphrase ->
+                        backupPassphraseDialog = false
+                        state.backupEncrypted(passphrase) { backupResult = it }
+                    },
+                )
+            }
+            val pendingRestorePath = restorePath
+            if (restorePassphraseDialog && pendingRestorePath != null) {
+                EncryptedRestorePassphraseDialog(
+                    onDismiss = { restorePassphraseDialog = false },
+                    onConfirm = { passphrase ->
+                        restorePassphraseDialog = false
+                        state.restoreEncrypted(pendingRestorePath, passphrase) { restoreResult = it }
+                    },
+                )
+            }
+            backupResult?.let { result ->
+                EncryptedBackupResultDialog(
+                    result = result,
+                    onShare = { fileActions.share(result.path) },
+                    onDismiss = { backupResult = null },
+                )
+            }
+            restoreResult?.let { result ->
+                EncryptedRestoreResultDialog(result = result, onDismiss = { restoreResult = null })
+            }
         }
     }
+}
+
+// ---- encrypted backup dialogs (Backup & restore page) ------------------------------------------
+
+@Composable
+private fun EncryptedBackupPassphraseDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var passphrase by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val needPassphrase = stringResource(Res.string.settings_backup_need_passphrase)
+    val mismatch = stringResource(Res.string.settings_backup_passphrase_mismatch)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.settings_backup_encrypted_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(Res.string.settings_backup_keystore_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it; error = null },
+                    label = { Text(stringResource(Res.string.settings_backup_passphrase)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = confirm,
+                    onValueChange = { confirm = it; error = null },
+                    label = { Text(stringResource(Res.string.settings_backup_passphrase_confirm)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                when {
+                    passphrase.isBlank() -> error = needPassphrase
+                    passphrase != confirm -> error = mismatch
+                    else -> onConfirm(passphrase)
+                }
+            }) { Text(stringResource(Res.string.settings_backup_encrypted_title)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.home_cancel)) }
+        },
+    )
+}
+
+@Composable
+private fun EncryptedRestorePassphraseDialog(onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var passphrase by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf<String?>(null) }
+    val needPassphrase = stringResource(Res.string.settings_backup_need_passphrase)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.settings_restore_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it; error = null },
+                    label = { Text(stringResource(Res.string.settings_restore_passphrase)) },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                if (passphrase.isBlank()) error = needPassphrase else onConfirm(passphrase)
+            }) { Text(stringResource(Res.string.settings_restore_title)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.home_cancel)) }
+        },
+    )
+}
+
+/** "1 project" / "3 projects" — the result dialogs read as sentences, not tables. */
+private fun counted(n: Int, one: String, many: String): String = if (n == 1) "1 $one" else "$n $many"
+
+@Composable
+private fun EncryptedBackupResultDialog(
+    result: UiEncryptedBackupResult,
+    onShare: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val body = if (result.error != null) {
+        result.error
+    } else {
+        buildString {
+            append("Backed up ")
+            append(counted(result.projects, "project", "projects"))
+            append(", ")
+            append(counted(result.apks, "built APK", "built APKs"))
+            append(", ")
+            append(counted(result.keystores, "signing key", "signing keys"))
+            append(" and ")
+            append(counted(result.settingsKeys, "setting", "settings"))
+            append(".")
+            if (result.skipped.isNotEmpty()) {
+                append("\n\nLeft out:\n")
+                result.skipped.forEach { append("• $it\n") }
+            }
+            append("\nShare the file to save it somewhere safe — and don’t lose the passphrase. There is no way to open the backup without it.")
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.settings_backup_encrypted_title)) },
+        text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            if (result.error == null && result.path.isNotEmpty()) {
+                TextButton(onClick = onShare) { Text(stringResource(Res.string.settings_backup_share)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) }
+        },
+    )
+}
+
+@Composable
+private fun EncryptedRestoreResultDialog(result: UiEncryptedRestoreResult, onDismiss: () -> Unit) {
+    val body = if (result.error != null) {
+        result.error
+    } else {
+        buildString {
+            if (result.projects.isNotEmpty()) {
+                append("Restored ${counted(result.projects.size, "project", "projects")}: ${result.projects.joinToString(", ")}.\n")
+            } else {
+                append("No projects needed restoring.\n")
+            }
+            if (result.skippedProjects.isNotEmpty()) {
+                append("Already here, left untouched: ${result.skippedProjects.joinToString(", ")}.\n")
+            }
+            append("Built APKs restored: ${result.apks}.\n")
+            append("Signing keys restored: ${result.keystores}.\n")
+            if (result.skippedKeystores.isNotEmpty()) {
+                append("Signing keys already here, left untouched: ${result.skippedKeystores.joinToString(", ")}.\n")
+            }
+            append("Settings restored: ${result.settingsKeys} keys.")
+            if (result.skipped.isNotEmpty()) {
+                append("\n\nAlso skipped:\n")
+                result.skipped.forEach { append("• $it\n") }
+            }
+        }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.settings_restore_done_title)) },
+        text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) }
+        },
+    )
 }
 
 // ---- layouts -------------------------------------------------------------------------------------

@@ -24,6 +24,18 @@ class AppThemeSettingsTest {
     }
 
     @Test
+    fun benchBIsKeptAndOffered() {
+        prefs["settings.appearance.accent"] = "bench-b"
+        assertEquals("bench-b", store.load().accent, "the Bench-B accent survives a load like any other")
+        val page = BuiltInSettingsPages.all(analyticsAvailable = false).first { it.id == BuiltInSettingsPages.APPEARANCE }
+        val accent = page.controls().filterIsInstance<SettingControl.Choice>().first { it.key == "accent" }
+        val options = accent.options.map { it.value }
+        assertTrue("bench-b" in options, "Bench-B is an Accent choice")
+        assertEquals("aurora", options[options.indexOf("bench-b") - 1], "listed after Aurora, before Custom")
+        assertEquals("custom", options[options.indexOf("bench-b") + 1])
+    }
+
+    @Test
     fun aRegisteredThemeIsOfferedUnderAccentAndGoesWithItsPlugin() {
         fun accentOptions(): List<String> {
             val page = BuiltInSettingsPages.all(analyticsAvailable = false).first { it.id == BuiltInSettingsPages.APPEARANCE }

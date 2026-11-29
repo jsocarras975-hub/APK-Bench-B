@@ -176,6 +176,11 @@ object BuiltInSettingsPages {
     const val VIEW_LOGS = "viewLogs"
     const val BACKUP = "backup"
 
+    /** The "Backup & restore" page: one encrypted backup file, locked with a passphrase. */
+    const val BACKUP_RESTORE = "backupRestore"
+    const val BACKUP_ENCRYPTED = "backupEncrypted"
+    const val RESTORE_ENCRYPTED = "restoreEncrypted"
+
     /** The conflict-policy choice values (mirror `dev.ide.deps.ConflictPolicy`). */
     const val CONFLICT_NEWEST = "newest"
     const val CONFLICT_PINNED = "pinned"
@@ -191,7 +196,7 @@ object BuiltInSettingsPages {
         returnReminders: Boolean = false,
     ): List<SettingsPage> = listOfNotNull(
         appearance, editor, completion, analysis, preview, build, buildRuntime,
-        privacy(analyticsAvailable, returnReminders),
+        privacy(analyticsAvailable, returnReminders), backupRestore,
     )
 
     private val appearance = page(APPEARANCE, "Appearance", "moon", 0) {
@@ -222,6 +227,7 @@ object BuiltInSettingsPages {
                     SettingControl.Choice.Option(IdeSettings.ACCENT_ORANGE, "Orange (Legacy)"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_PUMPKIN, "Pumpkin"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_AURORA, "Aurora"),
+                    SettingControl.Choice.Option(IdeSettings.ACCENT_BENCH_B, "Bench-B"),
                     SettingControl.Choice.Option(IdeSettings.ACCENT_CUSTOM, "Custom"),
                     // App themes plugins ship, after the IDE's own. Read per call, so a plugin's appear once its
                     // UI has loaded, and go when it is turned off.
@@ -485,6 +491,29 @@ object BuiltInSettingsPages {
             add(SettingControl.Action(VIEW_LOGS, "View logs", "Recent editor, analysis, and build activity", buttonLabel = "Open", group = "Storage"))
             add(SettingControl.Action(BACKUP, "Back up projects", "Export every project to a single zip", buttonLabel = "Back up", group = "Storage"))
         }
+    }
+
+    /**
+     * "Backup & restore": one encrypted file with the projects, the built APKs, the signing keystores and
+     * the settings, locked with a passphrase the user types. The buttons are handled by the Settings
+     * screen (passphrase dialog, file picker, share sheet) rather than the backend action path, like the
+     * plain "Back up projects" button on the Privacy page.
+     */
+    private val backupRestore = page(BACKUP_RESTORE, "Backup & restore", "box", 55) {
+        listOf(
+            SettingControl.Action(
+                BACKUP_ENCRYPTED, "Back up now",
+                "One encrypted file with your projects, built APKs, signing keys and settings. You choose a " +
+                    "passphrase — keep it safe, and remember anyone with the file and the passphrase can sign apps as you.",
+                buttonLabel = "Back up",
+            ),
+            SettingControl.Action(
+                RESTORE_ENCRYPTED, "Restore from backup",
+                "Pick an encrypted backup file (.benchb) and type its passphrase. Projects and signing keys " +
+                    "that already exist are left untouched.",
+                buttonLabel = "Restore",
+            ),
+        )
     }
 
     /** Small builder for an anonymous built-in [SettingsPage] (empty hooks; effects are applied by the backend). */
