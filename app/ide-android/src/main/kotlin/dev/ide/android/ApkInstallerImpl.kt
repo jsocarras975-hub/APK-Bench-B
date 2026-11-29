@@ -194,12 +194,10 @@ class ApkInstallerImpl(context: Context) : ApkInstaller {
                 when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, -1)) {
                     PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                         // The OS install-confirmation dialog — launch the Intent it handed us. Under isolation the
-                        // UI process starts it; either way it waits while a full-screen ad is on screen.
+                        // UI process starts it.
                         @Suppress("DEPRECATION") val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
                         if (confirm != null && !PackageLaunchBridge.forwardInstallConfirm(confirm)) {
-                            FullScreenAdGate.runWhenClear {
-                                runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                            }
+                            runCatching { context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         }
                     }
                     PackageInstaller.STATUS_SUCCESS -> {
@@ -211,7 +209,7 @@ class ApkInstallerImpl(context: Context) : ApkInstaller {
                         // unbound) — ApkLauncher then retries while this process's PackageManager catches up.
                         val extras = pendingExtras.remove(packageName)
                         if (!PackageLaunchBridge.forwardLaunch(packageName, extras)) {
-                            FullScreenAdGate.runWhenClear { ApkLauncher.launch(context, packageName, extras, log) }
+                            ApkLauncher.launch(context, packageName, extras, log)
                         }
                     }
                     else -> {
