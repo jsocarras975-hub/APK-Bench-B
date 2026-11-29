@@ -277,7 +277,7 @@ data class UiApkInfo(
     val totalBytes: Long = 0L,
     /** Native libraries, as `libfoo.so (arm64-v8a)`. */
     val nativeLibraries: List<String> = emptyList(),
-    /** Kotlin modules found (`META-INF/*.kotlin_module`), without the extension. */
+    /** Kotlin modules found in META-INF (the .kotlin_module files), without the extension. */
     val kotlinModules: List<String> = emptyList(),
     val dexCount: Int = 0,
 )

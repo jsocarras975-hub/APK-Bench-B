@@ -31,7 +31,7 @@ data class ApkInfo(
     val totalBytes: Long,
     /** Native libraries, as `libfoo.so (arm64-v8a)`. */
     val nativeLibraries: List<String>,
-    /** Kotlin modules found (`META-INF/*.kotlin_module`), without the extension. */
+    /** Kotlin modules found in META-INF (the .kotlin_module files), without the extension. */
     val kotlinModules: List<String>,
     val dexCount: Int,
 )
