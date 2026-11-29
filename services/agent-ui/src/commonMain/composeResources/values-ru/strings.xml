@@ -126,12 +126,6 @@
     <string name="free_ai_signing_in">Завершите вход в браузере и вернитесь сюда.</string>
     <string name="free_ai_points">Баллов: %1$d</string>
     <string name="free_ai_breakdown">%1$d бесплатных на сегодня + %2$d накоплено. Бесплатные баллы снова станут %3$d в полночь UTC.</string>
-    <string name="free_ai_watch_ad">Посмотреть рекламу: +%1$d баллов</string>
-    <string name="free_ai_ads_left">Осталось %1$d из %2$d реклам на сегодня</string>
-    <string name="free_ai_ads_done">На сегодня реклама закончилась. Бесплатные баллы вернутся в полночь UTC.</string>
-    <string name="free_ai_ad_loading">Загрузка рекламы…</string>
-    <string name="free_ai_ad_failed">Сейчас нет доступной рекламы. Попробуйте позже.</string>
-    <string name="free_ai_ad_pending">Спасибо! Баллы появятся через несколько секунд.</string>
     <string name="free_ai_paused">APK Bench-B Free AI приостановлен до конца месяца. Вы по-прежнему можете использовать свой API-ключ.</string>
     <string name="free_ai_cost_hint">1 балл = 0,001 $ использования ИИ. Один шаг агента на Claude Haiku 5.5 стоит около 1 балла.</string>
     <string name="free_ai_strip_points">Баллов ИИ: %1$d</string>
@@ -144,7 +138,6 @@
     <string name="free_ai_usage_points">Баллов: %1$s</string>
     <string name="free_ai_usage_free_today">Бесплатные баллы на сегодня</string>
     <string name="free_ai_usage_daily_cap">Дневной лимит</string>
-    <string name="free_ai_usage_ads">Реклама сегодня: %1$d из %2$d (+%3$d баллов за каждую)</string>
     <string name="free_ai_usage_week">Последние 7 дней</string>
     <string name="free_ai_usage_total">%1$s б. · шагов: %2$d</string>
     <string name="free_ai_usage_recent">Последние шаги</string>

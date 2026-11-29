@@ -45,14 +45,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.ide.ui.backend.AdPlacement
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.SdkFailureKind
 import dev.ide.ui.backend.SdkFailures
 import dev.ide.ui.backend.UiSdkDownload
 import dev.ide.ui.backend.UiSdkFailure
 import dev.ide.ui.backend.UiSdkPackage
-import dev.ide.ui.components.AdSlot
 import dev.ide.ui.components.CenteredDialog
 import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.components.ExpressiveScaffold
@@ -94,8 +92,6 @@ fun SdkManagerScreen(backend: IdeBackend, onBack: () -> Unit, onOpenStorage: (()
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             SdkManagerContent(state, onOpenStorage)
-            // A native ad at the foot of this browse/download surface: dead time behind the download bars.
-            AdSlot(AdPlacement.SDK_MANAGER)
         }
     }
     state.licensePrompt?.let { prompt ->

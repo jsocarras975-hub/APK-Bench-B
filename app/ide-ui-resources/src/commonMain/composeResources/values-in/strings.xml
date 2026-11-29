@@ -89,18 +89,6 @@ Kami tidak pernah mengumpulkan kode, nama file atau proyek, apa yang Anda ketik,
     <string name="support_chip_open_source">Sumber terbuka</string>
     <string name="support_sponsor">Sponsori</string>
     <string name="support_star">Bintang di GitHub</string>
-    <string name="support_show_ads">Tampilkan iklan</string>
-    <string name="support_show_ads_desc">Tampilkan iklan di aplikasi. Anda dapat mematikannya kapan saja.</string>
-    <string name="support_show_interstitials">Iklan layar penuh</string>
-    <string name="support_show_interstitials_desc">Sesekali iklan layar penuh saat build lama dan setelah pelajaran selesai.</string>
-    <plurals name="ads_off_locked">
-        <item quantity="other">Iklan tetap aktif selama sehari setelah instal atau pembaruan. Anda dapat menonaktifkannya dalam %1$d jam.</item>
-    </plurals>
-    <string name="ads_off_title">Matikan iklan?</string>
-    <string name="ads_off_body">Anda dapat mematikan hanya iklan layar penuh dan tetap menampilkan iklan kecil di daftar dan panel.</string>
-    <string name="ads_off_all">Semua iklan</string>
-    <string name="ads_off_fullscreen_only">Hanya layar penuh</string>
-    <string name="ad_label">Iklan</string>
     <string name="no_project_yet">Belum ada proyek. Buat satu untuk memulai.</string>
     <string name="your_projects">Proyek Anda</string>
     <string name="project_kind_android">Android</string>
@@ -439,9 +427,6 @@ Kami tidak pernah mengumpulkan kode, nama file atau proyek, apa yang Anda ketik,
     <string name="missing_libraries_add_all">Tambahkan semua</string>
     <string name="missing_libraries_adding">Menambahkan…</string>
     <string name="missing_library_failed">Tidak dapat menambahkan pustaka: %1$s</string>
-    <string name="ad_inspector">Ad Inspector</string>
-    <string name="ad_inspector_desc">Periksa jaringan iklan mana yang dimuat dan mengapa ada yang gagal. Hanya build pengembang di perangkat uji.</string>
-    <string name="ad_inspector_open">Buka</string>
     <string name="sources_download">Unduh</string>
     <string name="sources_downloading">Mengunduh…</string>
     <string name="sources_download_failed">Unduhan gagal: %1$s</string>
@@ -1530,9 +1515,6 @@ Kami tidak pernah mengumpulkan kode, nama file atau proyek, apa yang Anda ketik,
     <string name="share_type_android_app">Aplikasi Android</string>
     <string name="share_type_android_lib">Pustaka Android</string>
     <string name="share_type_java_lib">Pustaka Java</string>
-    <string name="support_ad_privacy">Kelola persetujuan iklan</string>
-    <string name="support_ad_privacy_desc">Tinjau atau ubah pilihan privasi iklan Anda.</string>
-    <string name="support_ad_privacy_button">Kelola</string>
     <string name="project_kind_gradle">Gradle</string>
     <string name="project_kind_codeassist">APK Bench-B</string>
     <string name="project_age_just_now">baru saja</string>

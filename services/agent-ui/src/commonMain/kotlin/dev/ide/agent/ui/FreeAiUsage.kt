@@ -20,7 +20,6 @@ import androidx.compose.ui.unit.dp
 import dev.ide.agent.ui.generated.resources.Res
 import dev.ide.agent.ui.generated.resources.chat_usage_loading
 import dev.ide.agent.ui.generated.resources.chat_usage_used_of
-import dev.ide.agent.ui.generated.resources.free_ai_usage_ads
 import dev.ide.agent.ui.generated.resources.free_ai_usage_ago_d
 import dev.ide.agent.ui.generated.resources.free_ai_usage_ago_h
 import dev.ide.agent.ui.generated.resources.free_ai_usage_ago_m
@@ -43,7 +42,7 @@ import dev.ide.ui.backend.UiFreeAiStep
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * The Usage sheet's body on CodeAssist Free AI: the balance, today's allowance and daily limit as bars, ads, the last
+ * The Usage sheet's body on CodeAssist Free AI: the balance, today's allowance and daily limit as bars, the last
  * 7 days by model, and the most recent steps with what each cost. Every number comes from our own server.
  */
 @Composable
@@ -71,12 +70,6 @@ internal fun FreeAiUsageBody(backend: IdeBackend, now: Long) {
         PointsMeter(
             stringResource(Res.string.free_ai_usage_daily_cap), usage.spentToday, usage.dailyCapPoints.toDouble(), usage.resetsAtMs, now,
         )
-        Text(
-            stringResource(Res.string.free_ai_usage_ads, usage.adsToday, usage.adDailyCap, usage.adPoints),
-            color = scheme.onSurfaceVariant, style = small,
-        )
-        WatchAdButton(backend, state, compact = false)
-
         HorizontalDivider(color = scheme.outlineVariant)
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             SectionTitle(stringResource(Res.string.free_ai_usage_week))

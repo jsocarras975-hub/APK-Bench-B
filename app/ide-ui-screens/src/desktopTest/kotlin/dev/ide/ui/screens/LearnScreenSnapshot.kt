@@ -12,8 +12,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.ide.ui.StubBackend
-import dev.ide.ui.ads.LocalAds
-import dev.ide.ui.fakeAdController
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.LearnService
 import dev.ide.ui.backend.UiLearnAccount
@@ -188,10 +186,8 @@ class LearnScreenSnapshot {
     ) {
         val scene = ImageComposeScene(width = WIDTH, height = height, density = Density(2f)) {
             CodeAssistTheme(dark = dark) {
-                CompositionLocalProvider(LocalAds provides fakeAdController(backend)) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-                        content(backend)
-                    }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    content(backend)
                 }
             }
         }

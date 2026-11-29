@@ -15,10 +15,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.HomeTab
 import dev.ide.ui.StubBackend
-import dev.ide.ui.ads.LocalAds
 import dev.ide.ui.backend.ProjectInfo
 import dev.ide.ui.components.ClaudeAnnouncementCard
-import dev.ide.ui.fakeAdController
 import dev.ide.ui.holiday.HolidayLedger
 import dev.ide.ui.icons.CaSymbols
 import dev.ide.ui.screens.countdown.CountdownCardStatus
@@ -84,9 +82,7 @@ class ClaudeHomeSnapshot {
     private fun render(name: String, dark: Boolean, content: @Composable () -> Unit) {
         val scene = ImageComposeScene(width = 822, height = 1780, density = Density(2f)) {
             CodeAssistTheme(dark = dark) {
-                CompositionLocalProvider(LocalAds provides fakeAdController(StubBackend())) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
-                }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
             }
         }
         try {

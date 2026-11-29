@@ -120,12 +120,6 @@
     <string name="free_ai_signing_in">Selesaikan proses masuk di browser, lalu kembali ke sini.</string>
     <string name="free_ai_points">%1$d poin</string>
     <string name="free_ai_breakdown">%1$d gratis hari ini + %2$d tersimpan. Poin gratis kembali ke %3$d pada tengah malam UTC.</string>
-    <string name="free_ai_watch_ad">Tonton iklan: +%1$d poin</string>
-    <string name="free_ai_ads_left">Sisa %1$d dari %2$d iklan hari ini</string>
-    <string name="free_ai_ads_done">Tidak ada iklan lagi hari ini. Poin gratis kembali pada tengah malam UTC.</string>
-    <string name="free_ai_ad_loading">Memuat iklan…</string>
-    <string name="free_ai_ad_failed">Belum ada iklan yang tersedia. Coba lagi nanti.</string>
-    <string name="free_ai_ad_pending">Terima kasih! Poin Anda akan segera muncul.</string>
     <string name="free_ai_paused">APK Bench-B Free AI dijeda sampai akhir bulan. Anda tetap bisa memakai kunci API sendiri.</string>
     <string name="free_ai_cost_hint">1 poin = US$0,001 pemakaian AI. Satu langkah agen di Claude Haiku 5.5 kira-kira 1 poin.</string>
     <string name="free_ai_strip_points">%1$d poin AI</string>
@@ -138,7 +132,6 @@
     <string name="free_ai_usage_points">%1$s poin</string>
     <string name="free_ai_usage_free_today">Poin gratis hari ini</string>
     <string name="free_ai_usage_daily_cap">Batas harian</string>
-    <string name="free_ai_usage_ads">Iklan ditonton hari ini: %1$d dari %2$d (+%3$d poin per iklan)</string>
     <string name="free_ai_usage_week">7 hari terakhir</string>
     <string name="free_ai_usage_total">%1$s poin · %2$d langkah</string>
     <string name="free_ai_usage_recent">Langkah terbaru</string>

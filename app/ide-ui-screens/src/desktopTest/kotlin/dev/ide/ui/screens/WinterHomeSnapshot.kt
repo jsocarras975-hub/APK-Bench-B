@@ -15,11 +15,9 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.HomeTab
 import dev.ide.ui.StubBackend
-import dev.ide.ui.ads.LocalAds
 import dev.ide.ui.backend.ProjectInfo
 import dev.ide.ui.components.WinterCard
 import dev.ide.ui.components.SeasonalCardMode
-import dev.ide.ui.fakeAdController
 import dev.ide.ui.holiday.HolidayActivity
 import dev.ide.ui.holiday.HolidayLedger
 import dev.ide.ui.icons.CaSymbols
@@ -139,7 +137,6 @@ class WinterHomeSnapshot {
             CodeAssistTheme(dark = dark, accent = CaAccent.Aurora) {
                 CompositionLocalProvider(
                     LocalSeason provides Season.Winter,
-                    LocalAds provides fakeAdController(StubBackend()),
                 ) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
                 }

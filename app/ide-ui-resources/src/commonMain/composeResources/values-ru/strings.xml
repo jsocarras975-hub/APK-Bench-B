@@ -89,21 +89,6 @@
     <string name="support_chip_open_source">Открытый исходный код</string>
     <string name="support_sponsor">Спонсировать</string>
     <string name="support_star">Поставить звезду на GitHub</string>
-    <string name="support_show_ads">Показывать рекламу</string>
-    <string name="support_show_ads_desc">Показывать рекламу в приложении. Вы можете отключить ее в любое время.</string>
-    <string name="support_show_interstitials">Полноэкранная реклама</string>
-    <string name="support_show_interstitials_desc">Иногда полноэкранная реклама во время долгих сборок и после завершённых уроков.</string>
-    <plurals name="ads_off_locked">
-        <item quantity="one">Реклама остаётся включённой сутки после установки или обновления. Отключить её можно будет через %1$d час.</item>
-        <item quantity="few">Реклама остаётся включённой сутки после установки или обновления. Отключить её можно будет через %1$d часа.</item>
-        <item quantity="many">Реклама остаётся включённой сутки после установки или обновления. Отключить её можно будет через %1$d часов.</item>
-        <item quantity="other">Реклама остаётся включённой сутки после установки или обновления. Отключить её можно будет через %1$d часа.</item>
-    </plurals>
-    <string name="ads_off_title">Отключить рекламу?</string>
-    <string name="ads_off_body">Можно отключить только полноэкранную рекламу и оставить небольшую рекламу в списках и панелях.</string>
-    <string name="ads_off_all">Всю</string>
-    <string name="ads_off_fullscreen_only">Только полноэкранную</string>
-    <string name="ad_label">Реклама</string>
     <string name="no_project_yet">Проектов пока нет. Создайте один, чтобы начать.</string>
     <string name="your_projects">Ваши проекты</string>
     <string name="project_kind_android">Android</string>
@@ -424,9 +409,6 @@
     <string name="missing_libraries_add_all">Добавить все</string>
     <string name="missing_libraries_adding">Добавление…</string>
     <string name="missing_library_failed">Не удалось добавить библиотеку: %1$s</string>
-    <string name="ad_inspector">Ad Inspector</string>
-    <string name="ad_inspector_desc">Какие рекламные сети загружаются и почему какая-то не работает. Только в сборках для разработки на тестовых устройствах.</string>
-    <string name="ad_inspector_open">Открыть</string>
     <string name="sources_download">Скачать</string>
     <string name="sources_downloading">Скачивание…</string>
     <string name="sources_download_failed">Не удалось скачать: %1$s</string>
@@ -1628,9 +1610,6 @@
     <string name="share_type_android_app">Приложение Android</string>
     <string name="share_type_android_lib">Библиотека Android</string>
     <string name="share_type_java_lib">Библиотека Java</string>
-    <string name="support_ad_privacy">Согласие на рекламу</string>
-    <string name="support_ad_privacy_desc">Просмотрите или измените настройки конфиденциальности рекламы.</string>
-    <string name="support_ad_privacy_button">Управление</string>
     <string name="project_kind_gradle">Gradle</string>
     <string name="project_kind_codeassist">APK Bench-B</string>
     <string name="project_age_just_now">только что</string>

@@ -155,26 +155,6 @@
     <string name="support_chip_open_source">مفتوح المصدر</string>
     <string name="support_sponsor">رعاية</string>
     <string name="support_star">نجمة على GitHub</string>
-    <string name="support_show_ads">إظهار الإعلانات</string>
-    <string name="support_show_ads_desc">إظهار الإعلانات في التطبيق. يمكنك إيقاف تشغيلها في أي وقت.</string>
-    <string name="support_show_interstitials">إعلانات ملء الشاشة</string>
-    <string name="support_show_interstitials_desc">إعلانات ملء الشاشة من حين لآخر أثناء عمليات البناء الطويلة وبعد إنهاء الدروس.</string>
-    <plurals name="ads_off_locked">
-        <item quantity="zero">تبقى الإعلانات مفعّلة لمدة يوم بعد التثبيت أو التحديث. يمكنك إيقافها بعد %1$d ساعة.</item>
-        <item quantity="one">تبقى الإعلانات مفعّلة لمدة يوم بعد التثبيت أو التحديث. يمكنك إيقافها بعد ساعة واحدة.</item>
-        <item quantity="two">تبقى الإعلانات مفعّلة لمدة يوم بعد التثبيت أو التحديث. يمكنك إيقافها بعد ساعتين.</item>
-        <item quantity="few">تبقى الإعلانات مفعّلة لمدة يوم بعد التثبيت أو التحديث. يمكنك إيقافها بعد %1$d ساعات.</item>
-        <item quantity="many">تبقى الإعلانات مفعّلة لمدة يوم بعد التثبيت أو التحديث. يمكنك إيقافها بعد %1$d ساعة.</item>
-        <item quantity="other">تبقى الإعلانات مفعّلة لمدة يوم بعد التثبيت أو التحديث. يمكنك إيقافها بعد %1$d ساعة.</item>
-    </plurals>
-    <string name="ads_off_title">إيقاف الإعلانات؟</string>
-    <string name="ads_off_body">يمكنك إيقاف إعلانات ملء الشاشة فقط والإبقاء على الإعلانات الأصغر في القوائم واللوحات.</string>
-    <string name="ads_off_all">كل الإعلانات</string>
-    <string name="ads_off_fullscreen_only">ملء الشاشة فقط</string>
-    <string name="support_ad_privacy">إدارة موافقة الإعلانات</string>
-    <string name="support_ad_privacy_desc">راجع خياراتك بشأن خصوصية الإعلانات أو غيّرها.</string>
-    <string name="support_ad_privacy_button">إدارة</string>
-    <string name="ad_label">إعلان</string>
     <string name="no_project_yet">لا توجد مشاريع بعد. أنشئ واحدًا للبدء.</string>
     <string name="your_projects">مشاريعك</string>
     <string name="project_kind_android">أندرويد</string>
@@ -716,9 +696,6 @@
     <string name="missing_libraries_add_all">إضافة الكل</string>
     <string name="missing_libraries_adding">جارٍ الإضافة…</string>
     <string name="missing_library_failed">تعذّرت إضافة المكتبة: %1$s</string>
-    <string name="ad_inspector">Ad Inspector</string>
-    <string name="ad_inspector_desc">تحقّق من شبكات الإعلانات التي يتم تحميلها وسبب فشل أيٍّ منها. لإصدارات المطوّرين على أجهزة الاختبار فقط.</string>
-    <string name="ad_inspector_open">فتح</string>
     <string name="sources_download">تنزيل</string>
     <string name="sources_downloading">جاري التنزيل…</string>
     <string name="sources_download_failed">فشل التنزيل: %1$s</string>

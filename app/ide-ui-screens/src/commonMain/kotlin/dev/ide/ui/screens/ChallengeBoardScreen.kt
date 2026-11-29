@@ -29,10 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import dev.ide.ui.backend.AdPlacement
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiChallengeBoard
-import dev.ide.ui.components.AdSlot
 import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.back
@@ -148,9 +146,6 @@ fun ChallengeBoardScreen(
                 itemsIndexedKeyed(head, key = { i, r -> "h$i:${r.rank}" }) { _, row ->
                     BoardRow(row, onClick = open?.let { { it(row.handle) } })
                 }
-                // One break in the list, after the part of the board anyone came to read. A short board
-                // puts it at the foot instead, which is where it belongs when there is nothing to break.
-                item("ad") { AdSlot(AdPlacement.CHALLENGE, Modifier.padding(vertical = 4.dp)) }
                 itemsIndexedKeyed(tail, key = { i, r -> "t$i:${r.rank}" }) { _, row ->
                     BoardRow(row, onClick = open?.let { { it(row.handle) } })
                 }

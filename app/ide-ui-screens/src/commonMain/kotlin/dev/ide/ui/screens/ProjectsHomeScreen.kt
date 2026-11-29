@@ -79,7 +79,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import dev.ide.ui.backend.AdPlacement
 import dev.ide.ui.backend.ProjectInfo
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -88,7 +87,6 @@ import dev.ide.ui.editor.preview.ProjectIconRaster
 import dev.ide.ui.itemsIndexedKeyed
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import dev.ide.ui.components.AdSlot
 import dev.ide.ui.components.CountFilterChip
 import dev.ide.ui.components.dashedBorder
 import dev.ide.ui.components.Eyebrow
@@ -427,11 +425,6 @@ fun ProjectsHomeScreen(
             } else {
                 if (projectsLoaded) item("empty") { EmptyList() }
             }
-
-            // A native ad below the project list — an idle "between tasks" spot, never over the actions.
-            // Renders nothing unless ads are active (host available, enabled, not a supporter). Padded to
-            // the same 20 dp gutter as the cards, so it sits in the list rather than bleeding past it.
-            item("ad") { AdSlot(AdPlacement.PROJECTS, Modifier.padding(horizontal = 20.dp, vertical = 14.dp)) }
 
             if (mostRecent != null) {
                 item("resume") { ResumeCard(mostRecent, now) { onOpen(mostRecent) } }
@@ -1501,7 +1494,6 @@ private fun WideProjectsHome(
                     onRename = onRequestRename?.let { request -> { request(project) } },
                 )
             }
-            item("ad") { AdSlot(AdPlacement.PROJECTS, Modifier.padding(top = 16.dp)) }
         } }
     }
 }

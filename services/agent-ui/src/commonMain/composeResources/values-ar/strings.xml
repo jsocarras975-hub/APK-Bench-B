@@ -132,12 +132,6 @@
     <string name="free_ai_signing_in">أكمل تسجيل الدخول في المتصفح، ثم عُد إلى هنا.</string>
     <string name="free_ai_points">%1$d نقطة</string>
     <string name="free_ai_breakdown">%1$d مجانية اليوم + %2$d محفوظة. تعود النقاط المجانية إلى %3$d عند منتصف الليل بتوقيت UTC.</string>
-    <string name="free_ai_watch_ad">شاهد إعلانًا: +%1$d نقاط</string>
-    <string name="free_ai_ads_left">تبقّى %1$d من %2$d إعلانات اليوم</string>
-    <string name="free_ai_ads_done">لا مزيد من الإعلانات اليوم. تعود النقاط المجانية عند منتصف الليل بتوقيت UTC.</string>
-    <string name="free_ai_ad_loading">جارٍ تحميل الإعلان…</string>
-    <string name="free_ai_ad_failed">لا يتوفر إعلان الآن. حاول لاحقًا.</string>
-    <string name="free_ai_ad_pending">شكرًا! ستظهر نقاطك بعد لحظات.</string>
     <string name="free_ai_paused">تم إيقاف APK Bench-B Free AI مؤقتًا حتى نهاية الشهر. لا يزال بإمكانك استخدام مفتاح API الخاص بك.</string>
     <string name="free_ai_cost_hint">النقطة الواحدة = 0.001 دولار من استخدام الذكاء الاصطناعي. خطوة واحدة للوكيل على Claude Haiku 5.5 تكلّف نحو نقطة واحدة.</string>
     <string name="free_ai_strip_points">%1$d نقطة ذكاء اصطناعي</string>
@@ -150,7 +144,6 @@
     <string name="free_ai_usage_points">%1$s نقطة</string>
     <string name="free_ai_usage_free_today">النقاط المجانية اليوم</string>
     <string name="free_ai_usage_daily_cap">الحد اليومي</string>
-    <string name="free_ai_usage_ads">الإعلانات المشاهدة اليوم: %1$d من %2$d (+%3$d نقاط لكل إعلان)</string>
     <string name="free_ai_usage_week">آخر 7 أيام</string>
     <string name="free_ai_usage_total">%1$s نقطة · %2$d خطوة</string>
     <string name="free_ai_usage_recent">الخطوات الأخيرة</string>

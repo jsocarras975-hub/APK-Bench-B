@@ -124,12 +124,6 @@
     <string name="free_ai_signing_in">Finish signing in in your browser, then come back here.</string>
     <string name="free_ai_points">%1$d points</string>
     <string name="free_ai_breakdown">%1$d free today + %2$d saved. Free points reset to %3$d at midnight UTC.</string>
-    <string name="free_ai_watch_ad">Watch an ad: +%1$d points</string>
-    <string name="free_ai_ads_left">%1$d of %2$d ads left today</string>
-    <string name="free_ai_ads_done">No more ads today. Free points come back at midnight UTC.</string>
-    <string name="free_ai_ad_loading">Loading ad…</string>
-    <string name="free_ai_ad_failed">No ad is available right now. Try again later.</string>
-    <string name="free_ai_ad_pending">Thanks! Your points will appear in a moment.</string>
     <string name="free_ai_paused">APK Bench-B Free AI is paused for the rest of the month. You can still use your own API key.</string>
     <string name="free_ai_cost_hint">1 point = $0.001 of AI usage. One agent step on Claude Haiku 5.5 costs about 1 point.</string>
     <string name="free_ai_strip_points">%1$d AI points</string>
@@ -142,7 +136,6 @@
     <string name="free_ai_usage_points">%1$s points</string>
     <string name="free_ai_usage_free_today">Free points today</string>
     <string name="free_ai_usage_daily_cap">Daily limit</string>
-    <string name="free_ai_usage_ads">Ads watched today: %1$d of %2$d (+%3$d points each)</string>
     <string name="free_ai_usage_week">Last 7 days</string>
     <string name="free_ai_usage_total">%1$s points · %2$d steps</string>
     <string name="free_ai_usage_recent">Recent steps</string>

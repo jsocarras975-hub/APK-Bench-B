@@ -15,9 +15,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
 import dev.ide.ui.StubBackend
-import dev.ide.ui.ads.LocalAds
 import dev.ide.ui.backend.*
-import dev.ide.ui.fakeAdController
 import dev.ide.ui.theme.CodeAssistTheme
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -60,9 +58,7 @@ class UpdateFlowSnapshot {
         val backend = B()
         val scene = ImageComposeScene(822, 1780, Density(2f)) {
             CodeAssistTheme(dark = true) {
-                CompositionLocalProvider(LocalAds provides fakeAdController(backend)) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
-                }
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
             }
         }
         var t = 0L

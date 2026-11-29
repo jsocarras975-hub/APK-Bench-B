@@ -15,10 +15,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.HomeTab
 import dev.ide.ui.StubBackend
-import dev.ide.ui.ads.LocalAds
 import dev.ide.ui.backend.ProjectInfo
 import dev.ide.ui.components.EmptyStoreHero
-import dev.ide.ui.fakeAdController
 import dev.ide.ui.icons.CaSymbols
 import dev.ide.ui.theme.CaAccent
 import dev.ide.ui.theme.CodeAssistTheme
@@ -79,7 +77,6 @@ class HalloweenChromeSnapshot {
             CodeAssistTheme(dark = dark, accent = CaAccent.Pumpkin) {
                 CompositionLocalProvider(
                     LocalSeason provides Season.Halloween,
-                    LocalAds provides fakeAdController(StubBackend()),
                 ) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { content() }
                 }

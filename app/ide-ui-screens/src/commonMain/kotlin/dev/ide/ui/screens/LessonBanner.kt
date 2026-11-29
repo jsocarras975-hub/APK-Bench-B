@@ -37,7 +37,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.IdeUiState
-import dev.ide.ui.ads.rememberAds
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiContentBlock
 import dev.ide.ui.backend.UiExerciseResult
@@ -132,7 +131,6 @@ fun LessonBanner(
     }
     val lesson = state.lesson
     val step = state.step
-    val ads = rememberAds()
     val scope = rememberCoroutineScope()
     val holiday = dev.ide.ui.holiday.LocalHolidayLedger.current
     val c = MaterialTheme.colorScheme
@@ -204,7 +202,6 @@ fun LessonBanner(
     }
 
     fun advance() = state.next {
-        if (ads?.shouldShowLessonInterstitial() == true) ads.showInterstitial("lesson")
         onExit()
     }
 

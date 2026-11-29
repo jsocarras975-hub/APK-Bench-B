@@ -72,7 +72,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
-import dev.ide.ui.backend.AdPlacement
 import dev.ide.ui.backend.AppLogLineUi
 import dev.ide.ui.backend.AppLogUi
 import dev.ide.ui.backend.BuildDiagnosticUi
@@ -217,7 +216,6 @@ fun BuildConsole(
     }
     CompositionLocalProvider(LocalWideConsole provides wide) {
     BoxWithConstraints(modifier) {
-    val paneHeight = maxHeight
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 10.dp)) {
         Header(
             buildState, errors, warnings, tab, activePluginTab != null, canRun, onRun, onStop, onCollapse,
@@ -262,11 +260,6 @@ fun BuildConsole(
                 BuildTab.Logcat -> LtrContent { LogcatTab(appLog) { backend?.build?.clearAppLog() } }
             }
         }
-        // The console footer's ad: a compact native card while nothing is building (a natural pause), and a
-        // banner a few seconds into a running build, while the log is being watched rather than tapped. Each only
-        // in a console tall enough to spare the room; neither renders unless ads are active.
-        if (running) BuildRunningBannerSlot(paneHeight, Modifier.chromePadding())
-        else FooterAdSlot(AdPlacement.BUILD_CONSOLE, paneHeight)
     }
     }
     }

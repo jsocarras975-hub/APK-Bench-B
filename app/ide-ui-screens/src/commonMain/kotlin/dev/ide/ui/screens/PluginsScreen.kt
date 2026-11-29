@@ -71,7 +71,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import dev.ide.ui.backend.AdPlacement
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiPluginChange
 import dev.ide.ui.backend.UiPluginChangeKind
@@ -79,7 +78,6 @@ import dev.ide.ui.backend.UiPluginDownload
 import dev.ide.ui.backend.UiPluginDownloads
 import dev.ide.ui.backend.UiPluginInfo
 import dev.ide.ui.components.entranceReveal
-import dev.ide.ui.components.AdSlot
 import dev.ide.ui.components.CaSwitch
 import dev.ide.ui.components.CapabilityList
 import dev.ide.ui.components.Chip
@@ -354,7 +352,6 @@ fun PluginsScreen(
                             }
                             // What uninstalled plugins left, under the plugins that are still here.
                             if (tab == PluginsTab.Installed && query.isBlank()) PluginLeftovers(backend)
-                            AdSlot(AdPlacement.SETTINGS)
                         }
                     }
                 }

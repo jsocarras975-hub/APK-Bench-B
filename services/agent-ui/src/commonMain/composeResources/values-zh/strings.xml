@@ -122,12 +122,6 @@
     <string name="free_ai_signing_in">请在浏览器中完成登录，然后回到这里。</string>
     <string name="free_ai_points">%1$d 积分</string>
     <string name="free_ai_breakdown">今日免费 %1$d + 已存 %2$d。免费积分在 UTC 午夜重置为 %3$d。</string>
-    <string name="free_ai_watch_ad">观看广告：+%1$d 积分</string>
-    <string name="free_ai_ads_left">今日还剩 %1$d/%2$d 次广告</string>
-    <string name="free_ai_ads_done">今天的广告已用完。免费积分将在 UTC 午夜恢复。</string>
-    <string name="free_ai_ad_loading">正在加载广告…</string>
-    <string name="free_ai_ad_failed">暂时没有可用的广告，请稍后再试。</string>
-    <string name="free_ai_ad_pending">谢谢！积分马上到账。</string>
     <string name="free_ai_paused">APK Bench-B Free AI 本月剩余时间已暂停。你仍可使用自己的 API 密钥。</string>
     <string name="free_ai_cost_hint">1 积分 = 0.001 美元的 AI 用量。在 Claude Haiku 5.5 上，智能体每一步约消耗 1 积分。</string>
     <string name="free_ai_strip_points">%1$d AI 积分</string>
@@ -140,7 +134,6 @@
     <string name="free_ai_usage_points">%1$s 积分</string>
     <string name="free_ai_usage_free_today">今日免费积分</string>
     <string name="free_ai_usage_daily_cap">每日上限</string>
-    <string name="free_ai_usage_ads">今日已看广告：%1$d/%2$d（每次 +%3$d 积分）</string>
     <string name="free_ai_usage_week">最近 7 天</string>
     <string name="free_ai_usage_total">%1$s 积分 · %2$d 步</string>
     <string name="free_ai_usage_recent">最近的步骤</string>
