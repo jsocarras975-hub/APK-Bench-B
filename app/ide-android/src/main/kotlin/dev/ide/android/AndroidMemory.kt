@@ -17,15 +17,16 @@ object AndroidMemory {
     private val log = Log.logger("ide.mem")
 
     /** Physical RAM below which a device counts as [MemoryTier.LOW]. A "4 GB" phone reports about 3.6 GiB
-     *  of `totalMem`; a "3 GB" one about 2.8 GiB. */
-    private const val LOW_TOTAL_MEM_BYTES = 3_500L * 1024 * 1024
+     *  of `totalMem`; a "3 GB" one about 2.8 GiB — so the line sits just above a 4 GB phone (3.8 GiB),
+     *  and a 6 GB phone (~5.5 GiB) stays well clear of it. */
+    private const val LOW_TOTAL_MEM_BYTES = 3_800L * 1024 * 1024
 
     /** `largeMemoryClass` (the heap a `largeHeap` app gets, in MB) at or below which the device is LOW. */
     private const val LOW_LARGE_MEMORY_CLASS_MB = 256
 
     /**
      * The device is short of PHYSICAL memory: the system's low-RAM flag, or under [LOW_TOTAL_MEM_BYTES] of RAM
-     * (a "3 GB" phone or smaller). Narrower than [DeviceMemory.isLow], which also counts a small Java heap
+     * (a "4 GB" phone or smaller). Narrower than [DeviceMemory.isLow], which also counts a small Java heap
      * (`largeMemoryClass`) because that is what bounds the IDE's caches.
      *
      * What decides whether the system kills an app is physical RAM, not the Java heap cap, and many 4 to 8 GB

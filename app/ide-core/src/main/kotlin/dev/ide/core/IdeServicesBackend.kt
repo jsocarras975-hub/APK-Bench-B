@@ -53,6 +53,7 @@ import dev.ide.core.backend.SigningBackend
 import dev.ide.core.backend.VcsBackend
 import dev.ide.model.event.ProjectEvent
 import dev.ide.model.event.ProjectTopics
+import dev.ide.platform.DeviceMemory
 import dev.ide.platform.Disposable
 import dev.ide.platform.EngineBreadcrumb
 import dev.ide.platform.EngineCanceledException
@@ -143,10 +144,16 @@ class IdeServicesBackend(
                 // Not straight away: the warm-up is seconds of CPU and heap (a forked compiler VM either way),
                 // and project open is when the index reopen and the editor's first analysis of the open file
                 // need the device most. Wait for the index, then for the editor to go quiet.
-                engineScope.launch {
-                    services.awaitOpenIndex()
-                    scheduler.awaitQuiet(COMPILER_WARMUP_QUIET)
-                    runCatching { runner.warmCompiler() }
+                // A low-memory device skips the warm-up entirely: it would hold a resident forked compiler
+                // VM for the whole session before the user builds anything, which is the memory the
+                // "Low memory mode" setting promises to save — the first build then pays the cold
+                // compiler start instead.
+                if (!DeviceMemory.isLow) {
+                    engineScope.launch {
+                        services.awaitOpenIndex()
+                        scheduler.awaitQuiet(COMPILER_WARMUP_QUIET)
+                        runCatching { runner.warmCompiler() }
+                    }
                 }
                 runner
             }

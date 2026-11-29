@@ -30,6 +30,7 @@ import dev.ide.core.STORE_SUBMISSION_SERVICE
 import dev.ide.core.IdeServicesBackend
 import dev.ide.core.project.ProjectManager
 import dev.ide.core.settings.BuiltInSettingsPages
+import dev.ide.platform.LowMemoryBuildCaps
 import dev.ide.platform.log.Log
 import dev.ide.platform.log.Log.addSink
 import java.io.File
@@ -432,11 +433,14 @@ object AndroidIde {
         val r8ModeProvider = { managerRef.get()?.preference(r8ModeKey)?.trim() }
         // The user's heap setting, else the measured device ceiling (so the default matches the slider), else
         // null → the built-in default. Shared by the forked R8 shrinker and the forked D8 merge dexer.
+        // On a low-memory device the cap below keeps the first heap tried one the device can back,
+        // instead of a larger one the fork steps down from one failed spawn at a time.
         val r8HeapProvider = {
             val mgr = managerRef.get()
-            mgr?.preference(r8HeapKey)?.trim()?.toIntOrNull()
+            val heap = mgr?.preference(r8HeapKey)?.trim()?.toIntOrNull()
                 ?: mgr?.preference(BuiltInSettingsPages.R8_CEILING_PREF)
                     ?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+            LowMemoryBuildCaps.r8HeapMb(heap)
         }
         val r8Shrinker =
             ForkedR8Shrinker(context.applicationContext, r8ModeProvider, r8HeapProvider)
@@ -448,15 +452,17 @@ object AndroidIde {
         val dexMergeBatchKey =
             settingsPrefix + BuiltInSettingsPages.DEX_MERGE_BATCH
         val dexMergeChunkProvider = {
-            managerRef.get()?.preference(dexMergeBatchKey)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
-                ?: BuiltInSettingsPages.DEX_MERGE_BATCH_DEFAULT
+            LowMemoryBuildCaps.dexMergeBatch(
+                managerRef.get()?.preference(dexMergeBatchKey)?.trim()?.toIntOrNull()?.takeIf { it > 0 }
+                    ?: BuiltInSettingsPages.DEX_MERGE_BATCH_DEFAULT,
+            )
         }
         // "Max concurrent dex forks" (0/absent = auto, sized from device RAM): how many forked merge/archive VMs
         // run at once, batching the per-library merges instead of forking one VM at a time.
         val dexForkConcurrencyKey =
             settingsPrefix + BuiltInSettingsPages.DEX_FORK_CONCURRENCY
         val dexForkConcurrencyProvider =
-            { managerRef.get()?.preference(dexForkConcurrencyKey)?.trim()?.toIntOrNull() }
+            { LowMemoryBuildCaps.dexForkConcurrency(managerRef.get()?.preference(dexForkConcurrencyKey)?.trim()?.toIntOrNull()) }
         // "Forward app logs" (Build Runtime page), default on — read lazily like the R8/dex knobs.
         val injectAppLogKey = settingsPrefix + BuiltInSettingsPages.INJECT_APP_LOG
         val appLogEnabledProvider = { managerRef.get()?.preference(injectAppLogKey)?.trim() != "false" }
@@ -492,8 +498,8 @@ object AndroidIde {
         val kotlinCompiler = ForkedKotlinCompiler(
             context.applicationContext,
             modeProvider = { managerRef.get()?.preference(kotlincModeKey)?.trim() },
-            maxHeapMbProvider = { managerRef.get()?.preference(kotlincHeapKey)?.trim()?.toIntOrNull() },
-            workerCountProvider = { managerRef.get()?.preference(kotlincWorkersKey)?.trim()?.toIntOrNull() },
+            maxHeapMbProvider = { LowMemoryBuildCaps.kotlincHeapMb(managerRef.get()?.preference(kotlincHeapKey)?.trim()?.toIntOrNull()) },
+            workerCountProvider = { LowMemoryBuildCaps.kotlincWorkers(managerRef.get()?.preference(kotlincWorkersKey)?.trim()?.toIntOrNull()) },
             fallback = KotlinJvmCompiler(),
         )
         // The dex MERGE (debug-path memory peak) forks too, under the same R8 execution / heap settings; the
