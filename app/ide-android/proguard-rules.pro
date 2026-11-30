@@ -251,6 +251,31 @@
 -dontwarn java.lang.module.**
 -dontwarn org.apache.xerces.**
 
+# Release build 2026-11-29 (run 46327793936) surfaced 85 more missing classes
+# in AGP's missing_rules.txt: optional deps of the MCP SDK, JSON-schema
+# validation, Reactor and the IntelliJ toolchains that are never on the
+# Android runtime classpath. They are referenced, never linked, on Android:
+# desktop-only code paths (java.awt, jakarta.servlet, GraalVM JS regex,
+# Joni/JCodings regex, Jaxen XPath, KXml, BlockHound), Micrometer context
+# propagation, Fleet multiplatform, java.net.http (MCP client transport),
+# and two JDK reflection/management classes. Silenced the same way as the
+# block above — no blanket dontwarn, only the named packages/classes R8
+# reported. No keep added: these classes genuinely do not exist on-device.
+-dontwarn fleet.util.multiplatform.**
+-dontwarn io.micrometer.context.**
+-dontwarn jakarta.servlet.**
+-dontwarn java.awt.**
+-dontwarn java.beans.**
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.reflect.AnnotatedType
+-dontwarn java.net.http.**
+-dontwarn org.graalvm.polyglot.**
+-dontwarn org.jaxen.**
+-dontwarn org.jcodings.**
+-dontwarn org.joni.**
+-dontwarn org.kxml2.**
+-dontwarn reactor.blockhound.**
+
 # --- Renaming is ON (Play scores it). Stack traces from the field need the
 #     build's mapping.txt to read: AGP puts it in the bundle for Play Console,
 #     and `retrace` takes it for anything else. Keep line numbers so a retraced
@@ -276,3 +301,4 @@
     void getLocationOnScreen(int[]);
     void setBackgroundColor(int);
 }
+
