@@ -742,6 +742,25 @@ android {
                 keyPassword = signingValue("keyPassword", "RELEASE_KEY_PASSWORD", "RELEASE_KEY_PASSWORD")
             }
         }
+
+        // Debug signing with ONE fixed key, same resolution pattern as release above but from the
+        // DEBUG_* names (keystore.properties keys debugStoreFile/debugStorePassword/debugKeyAlias/
+        // debugKeyPassword, then -PDEBUG_* properties, then DEBUG_* env vars). Gradle's built-in
+        // debug key is generated per machine, so on CI every runner signs with a different key and
+        // a phone refuses to install a new debug build over the previous one (signature mismatch).
+        // The APK workflow decodes the fixed keystore from a repo secret and passes these env vars;
+        // with none of them set (a normal local build) the built-in debug config is left untouched
+        // and Gradle's auto-generated debug key is used, exactly as before.
+        val debugStorePath = signingValue("debugStoreFile", "DEBUG_STORE_FILE", "DEBUG_STORE_FILE")
+        val debugStoreFileResolved = debugStorePath?.let { rootProject.file(it) }
+        if (debugStoreFileResolved != null && debugStoreFileResolved.exists()) {
+            getByName("debug") {
+                storeFile = debugStoreFileResolved
+                storePassword = signingValue("debugStorePassword", "DEBUG_STORE_PASSWORD", "DEBUG_STORE_PASSWORD")
+                keyAlias = signingValue("debugKeyAlias", "DEBUG_KEY_ALIAS", "DEBUG_KEY_ALIAS")
+                keyPassword = signingValue("debugKeyPassword", "DEBUG_KEY_PASSWORD", "DEBUG_KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
