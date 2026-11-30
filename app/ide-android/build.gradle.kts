@@ -773,7 +773,10 @@ android {
             // (as `profile`) on a device, run it after touching the rules or adding a dependency.
             // -Pcodeassist.r8=false builds it unminified: the baseline :ide-android-e2e's benign-linkage list
             // is collected from, and a quick way to tell whether a runtime failure is R8's doing.
-            isMinifyEnabled = providers.gradleProperty("codeassist.r8").orNull != "false"
+            isMinifyEnabled = false // OFF on purpose: the R8-shrunk v1.0.0 release crashed on open on a real phone while the
+            // unminified debug build of the same code runs fine. This codebase reaches most of its toolchain by name
+            // (reflection, ServiceLoader), so a missing keep is a startup runtime failure, not a build error. Ship
+            // unminified until the keep rules in proguard-rules.pro are proven on a device.
             isShrinkResources = false // code is the bulk; resources are reached by name from user projects
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release")
