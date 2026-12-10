@@ -188,6 +188,7 @@ fun SettingsScreen(
     var backupResult by remember { mutableStateOf<UiEncryptedBackupResult?>(null) }
     var restoreResult by remember { mutableStateOf<UiEncryptedRestoreResult?>(null) }
     val restorePickUnavailable = stringResource(Res.string.settings_restore_pick_unavailable)
+    val updateChecking = stringResource(Res.string.settings_update_checking)
 
     val onSet: (String, String, String) -> Unit = { pageId, key, encoded ->
         state.set(pageId, key, encoded, onSettingsChanged)
@@ -213,7 +214,7 @@ fun SettingsScreen(
             ACTION_CHECK_UPDATE -> {
                 // Check-only until the user taps Download & install in the result dialog: nothing is
                 // downloaded by checking.
-                state.show(SettingsToast.Message(stringResource(Res.string.settings_update_checking)))
+                state.show(SettingsToast.Message(updateChecking))
                 scope.launch {
                     updateCheck = backend.vcs.checkAppUpdate()
                 }
@@ -449,18 +450,23 @@ private fun AppUpdateDialog(
     onDownload: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Capture the cross-module nullable fields into locals: smart casts on public API properties
+    // from another module do not hold, so reading them twice would not compile.
+    val error = check.error
+    val tag = check.latestTag
+    val apkUrl = check.apkUrl
     val body = when {
-        check.error != null -> check.error
-        check.latestTag == null -> stringResource(Res.string.settings_update_none)
-        !check.isNewer -> stringResource(Res.string.settings_update_latest, check.latestTag)
-        else -> stringResource(Res.string.settings_update_available, check.latestTag)
+        error != null -> error
+        tag == null -> stringResource(Res.string.settings_update_none)
+        !check.isNewer -> stringResource(Res.string.settings_update_latest, tag)
+        else -> stringResource(Res.string.settings_update_available, tag)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.settings_update_title)) },
         text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
         confirmButton = {
-            if (check.isNewer && check.apkUrl != null) {
+            if (check.isNewer && apkUrl != null) {
                 TextButton(onClick = onDownload, enabled = !downloading) {
                     Text(stringResource(if (downloading) Res.string.settings_update_downloading else Res.string.settings_update_download))
                 }

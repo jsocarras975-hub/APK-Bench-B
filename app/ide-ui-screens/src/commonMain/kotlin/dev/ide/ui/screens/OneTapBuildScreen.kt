@@ -47,6 +47,7 @@ import dev.ide.ui.components.IconButtonCa
 import dev.ide.ui.components.PrimaryActionButton
 import dev.ide.ui.generated.resources.Res
 import kotlinx.coroutines.delay
+import dev.ide.ui.generated.resources.cancel
 import dev.ide.ui.generated.resources.one_tap_apk_decoded_summary
 import dev.ide.ui.generated.resources.one_tap_apk_decoded_title
 import dev.ide.ui.generated.resources.one_tap_apk_hint
@@ -87,6 +88,8 @@ import dev.ide.ui.generated.resources.one_tap_pick_zip
 import dev.ide.ui.generated.resources.one_tap_qr_code
 import dev.ide.ui.generated.resources.one_tap_share
 import dev.ide.ui.generated.resources.one_tap_show_log
+import dev.ide.ui.generated.resources.one_tap_splits
+import dev.ide.ui.generated.resources.one_tap_splits_hint
 import dev.ide.ui.generated.resources.one_tap_step_build
 import dev.ide.ui.generated.resources.one_tap_step_import
 import dev.ide.ui.generated.resources.one_tap_step_install
@@ -98,6 +101,8 @@ import dev.ide.ui.generated.resources.one_tap_keystore_hint
 import dev.ide.ui.generated.resources.one_tap_folder_chosen
 import dev.ide.ui.generated.resources.my_apks_view
 import dev.ide.ui.generated.resources.one_tap_try_again
+import dev.ide.ui.generated.resources.one_tap_variant_hint
+import dev.ide.ui.generated.resources.one_tap_variant_title
 import dev.ide.ui.generated.resources.preflight_build_anyway
 import dev.ide.ui.generated.resources.preflight_cached_note
 import dev.ide.ui.generated.resources.preflight_saved_library
@@ -426,19 +431,6 @@ fun OneTapBuildScreen(
         }
     }
 
-    /** Open an APK as a project: decode it into an editable project and open it. */
-    fun pickApk() {
-        if (!fileActions.canPickFile) {
-            noPicker = true
-            phase = OneTapPhase.Failed
-            return
-        }
-        fileActions.pickFile(listOf("apk")) { path ->
-            if (path.isNullOrBlank()) return@pickFile
-            startDecode(path)
-        }
-    }
-
     fun startDecode(apkPath: String) {
         pickedPath = apkPath
         errorText = null
@@ -461,6 +453,19 @@ fun OneTapBuildScreen(
                 }
                 else -> phase = OneTapPhase.Done
             }
+        }
+    }
+
+    /** Open an APK as a project: decode it into an editable project and open it. */
+    fun pickApk() {
+        if (!fileActions.canPickFile) {
+            noPicker = true
+            phase = OneTapPhase.Failed
+            return
+        }
+        fileActions.pickFile(listOf("apk")) { path ->
+            if (path.isNullOrBlank()) return@pickFile
+            startDecode(path)
         }
     }
 
