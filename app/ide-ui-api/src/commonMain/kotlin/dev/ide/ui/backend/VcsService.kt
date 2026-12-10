@@ -183,6 +183,36 @@ interface VcsService {
      */
     suspend fun defaultBranch(): String? = null
 
+    // ---- cloud build ---------------------------------------------------------------------------
+
+    /**
+     * Send a project to GitHub Actions to build in the cloud: dispatch the cloud-build workflow for
+     * [repo] (`owner/name`), [ref], [task], and the project folder inside the repo ([projectPath], empty
+     * for the repo root). Returns the run id once GitHub has created the run, or null while it has not
+     * appeared yet — the caller lists [cloudBuildRuns] again after a short wait.
+     */
+    suspend fun dispatchCloudBuild(repo: String, ref: String, task: String, projectPath: String): Long? = null
+
+    /** The newest runs of the cloud-build workflow, newest first. */
+    suspend fun cloudBuildRuns(): List<UiCloudBuildRun> = emptyList()
+
+    /**
+     * Download the finished APKs of cloud-build run [runId] into the project at [projectRootPath] (under
+     * `build/outputs/apk/cloud/`), record them in "My APKs", and return what landed. Empty when the run
+     * has no artifact yet.
+     */
+    suspend fun downloadCloudBuildApks(runId: Long, projectRootPath: String, projectName: String): UiCloudBuildDownload =
+        UiCloudBuildDownload(error = "Cloud build is not supported by this backend")
+
+    // ---- self-update ---------------------------------------------------------------------------
+
+    /** Check the app's own repository for a newer release. Needs no sign-in for a public repository. */
+    suspend fun checkAppUpdate(): UiAppUpdateCheck =
+        UiAppUpdateCheck(error = "Self-update is not supported by this backend")
+
+    /** Download the release APK at [apkUrl] and return the file path, or null when it could not be saved. */
+    suspend fun downloadAppUpdate(apkUrl: String, fileName: String): String? = null
+
     /** A no-op service for backends that wire no version control. */
     object Unsupported : VcsService
 
@@ -438,4 +468,38 @@ data class UiForgePullRequest(
     val updatedMs: Long = 0L,
     /** Host-formatted age of the last update. */
     val updatedLabel: String = "",
+)
+
+/** One run of the cloud-build workflow: its status while running, its conclusion once done. */
+data class UiCloudBuildRun(
+    val id: Long,
+    val status: String = "",
+    val conclusion: String? = null,
+    val webUrl: String = "",
+    val createdMs: Long = 0L,
+) {
+    val finished: Boolean get() = status == "completed"
+    val succeeded: Boolean get() = conclusion == "success"
+}
+
+/** What downloading a finished cloud build produced. */
+data class UiCloudBuildDownload(
+    /** The APK paths that landed in the project, newest first. */
+    val apkPaths: List<String> = emptyList(),
+    /** Plain-language failure, or null when the download worked. */
+    val error: String? = null,
+)
+
+/** What the app-update check found. */
+data class UiAppUpdateCheck(
+    /** The newest release tag, or null when no release is published yet. */
+    val latestTag: String? = null,
+    /** The APK asset's download URL, or null when the release carries no APK. */
+    val apkUrl: String? = null,
+    /** The APK asset's file name, for the download and the install prompt. */
+    val apkName: String? = null,
+    /** True when [latestTag] is newer than this build and there is an APK to install. */
+    val isNewer: Boolean = false,
+    /** Plain-language failure, or null when the check ran. */
+    val error: String? = null,
 )

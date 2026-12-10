@@ -56,9 +56,84 @@ interface ForgeClient {
         base: String,
     ): ForgePullRequest
 
+    /**
+     * Start a workflow run on `owner/name` by dispatch: [workflowFile] is the workflow file name
+     * (`cloud-build.yml`), [ref] the branch the workflow itself lives on, [inputs] its inputs. GitHub
+     * answers 204 with no run id, so the caller lists [workflowRuns] next and takes the newest run.
+     */
+    fun dispatchWorkflow(
+        token: String,
+        owner: String,
+        name: String,
+        workflowFile: String,
+        ref: String,
+        inputs: Map<String, String>,
+    ): Unit = Unit
+
+    /** The newest runs of [workflowFile] on `owner/name`, newest first. */
+    fun workflowRuns(token: String, owner: String, name: String, workflowFile: String): List<ForgeWorkflowRun> =
+        emptyList()
+
+    /** The artifacts of one workflow run. */
+    fun workflowArtifacts(token: String, owner: String, name: String, runId: Long): List<ForgeArtifact> =
+        emptyList()
+
+    /**
+     * Download one artifact's zip bytes. The download URL redirects to object storage; the redirect is
+     * followed WITHOUT the API token, which the storage host must never see.
+     */
+    fun downloadArtifact(token: String, owner: String, name: String, artifactId: Long): ByteArray =
+        byteArrayOf()
+
+    /**
+     * The newest published release of `owner/name`, or null when the forge has none (or the repo has no
+     * releases at all). [token] may be null: releases of a public repository are readable without one.
+     */
+    fun latestRelease(token: String?, owner: String, name: String): ForgeRelease? = null
+
+    /** Download a release asset by its public URL, with no credentials attached. */
+    fun downloadReleaseAsset(downloadUrl: String): ByteArray = byteArrayOf()
+
     /** The clone URL [repo] should be cloned from, with the token injected when the remote needs one. */
     fun cloneUrl(repo: ForgeRepo): String = repo.cloneUrl
 }
+
+/** One run of a workflow: its status while running, its conclusion once done. */
+data class ForgeWorkflowRun(
+    val id: Long,
+    val status: String = "",
+    val conclusion: String? = null,
+    val webUrl: String = "",
+    /** Epoch millis the run was created, for matching a run to the dispatch that started it. */
+    val createdMs: Long = 0L,
+) {
+    val finished: Boolean get() = status == "completed"
+    val succeeded: Boolean get() = conclusion == "success"
+}
+
+/** One artifact a workflow run uploaded. */
+data class ForgeArtifact(
+    val id: Long,
+    val name: String = "",
+    val expired: Boolean = false,
+    val downloadUrl: String = "",
+)
+
+/** One published release, with the files attached to it. */
+data class ForgeRelease(
+    val tagName: String = "",
+    val name: String = "",
+    val webUrl: String = "",
+    val assets: List<ForgeReleaseAsset> = emptyList(),
+)
+
+/** One file attached to a release. */
+data class ForgeReleaseAsset(
+    val name: String = "",
+    /** The public download URL (`browser_download_url`). */
+    val downloadUrl: String = "",
+    val sizeBytes: Long = 0L,
+)
 
 /** A repository as the forge lists it. */
 data class ForgeRepo(

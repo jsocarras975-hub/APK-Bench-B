@@ -31,7 +31,12 @@ import dev.ide.ui.backend.UiSeverity
 import dev.ide.ui.icons.CaIcons
 import dev.ide.ui.theme.Ca
 import dev.ide.ui.generated.resources.Res
+import dev.ide.ui.generated.resources.fix_it_apply
+import dev.ide.ui.generated.resources.fix_it_applying
 import dev.ide.ui.generated.resources.fix_it_asking
+import dev.ide.ui.generated.resources.fix_it_local_llm
+import dev.ide.ui.generated.resources.fix_it_local_llm_hint
+import dev.ide.ui.generated.resources.fix_it_local_llm_set
 import dev.ide.ui.generated.resources.fix_it_suggest
 import dev.ide.ui.generated.resources.fix_it_suggestion_title
 import dev.ide.ui.generated.resources.fix_it_unavailable_busy
@@ -307,15 +312,24 @@ fun PlainErrorCard(
 }
 
 // ---------------------------------------------------------------------------
-// AI Fix-it (Phase 5)
+// AI Fix-it (Phase 5; applies the fix since Phase 7)
 // ---------------------------------------------------------------------------
+
+/**
+ * The local LLM on this phone: llama-server in Termux speaks the OpenAI chat API on 127.0.0.1:8080.
+ * The gateway takes the base URL (the client appends `/chat/completions`); the model name is what the
+ * server reports, with "local" as the fallback when it does not answer a model list.
+ */
+private const val LOCAL_LLM_BASE_URL = "http://127.0.0.1:8080/v1"
+private const val LOCAL_LLM_MODEL = "local"
 
 /**
  * "Suggest a fix" on a plain-error card. It asks the app's existing AI
  * (Free AI or the user's own configured provider, through [IdeBackend.agent])
  * for a fix for this one build error and shows the suggestion in plain words
- * under the card. It never changes any file — suggestion only, Juan applies
- * it himself. It never starts a new AI session, so the open chat is untouched;
+ * under the card. When the project is known ([projectRootPath]), the suggestion may carry a patch
+ * block, and "Apply this fix" edits exactly the file and lines it names — once, and only on tap.
+ * It never starts a new AI session, so the open chat is untouched;
  * the reply also lands in the AI chat.
  */
 sealed interface AiFixItState {
@@ -332,10 +346,18 @@ fun AiFixItSection(
     backend: IdeBackend,
     explanation: PlainBuildExplanation,
     rawError: String,
+    /** The project the fix applies to, when it is known (the one-tap screen); null shows suggestions only. */
+    projectRootPath: String? = null,
     modifier: Modifier = Modifier,
 ) {
     var state by remember { mutableStateOf<AiFixItState>(AiFixItState.Idle) }
     var askedAfter by remember { mutableStateOf<Int?>(null) }
+    /** The outcome of the last "Apply this fix" tap, when one happened. */
+    var applyMessage by remember { mutableStateOf<String?>(null) }
+    /** True while an apply is running. */
+    var applying by remember { mutableStateOf(false) }
+    /** True once the local-LLM preset was set this session (the Idle view then says so). */
+    var localLlmSet by remember { mutableStateOf(false) }
     val chatState by backend.agent.chatState.collectAsState()
     val scope = rememberCoroutineScope()
     // Read the plain-words strings here, in composition: stringResource can't
@@ -363,6 +385,13 @@ fun AiFixItSection(
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when (val current = state) {
             AiFixItState.Idle, AiFixItState.Checking -> {
+                if (localLlmSet) {
+                    Text(
+                        stringResource(Res.string.fix_it_local_llm_set),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 TextButton(
                     onClick = {
                         if (current != AiFixItState.Idle) return@TextButton
@@ -395,6 +424,9 @@ fun AiFixItSection(
                                 append("Do NOT change any files. Do NOT use any tools. Do NOT ask ")
                                 append("me to run anything. Just explain what to change and where. ")
                                 append("Keep it short.")
+                                if (projectRootPath != null) {
+                                    append(" If you know the exact fix, also include it as a patch block at the end of your answer, exactly like this: ```fix\nfile: <path relative to the project, e.g. app/src/main/java/com/example/MainActivity.kt>\nfind:\n<the exact lines to replace, copied from the file>\nreplace:\n<the new lines>\n``` The find: lines must match the file exactly, or the fix cannot be applied.")
+                                }
                             }
                             val before = backend.agent.chatState.value.messages.size
                             backend.agent.send(prompt)
@@ -429,6 +461,30 @@ fun AiFixItSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // No AI is configured at all: offer the local LLM on this phone instead — llama-server
+                // in Termux, no key and no internet, so code never leaves the phone.
+                if (current.message == unavailableSignin) {
+                    Text(
+                        stringResource(Res.string.fix_it_local_llm_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                backend.agent.setGateway(LOCAL_LLM_BASE_URL, LOCAL_LLM_MODEL, "")
+                                backend.agent.selectProvider("gateway")
+                                // Prefer the model the server actually serves, when it answers.
+                                val models = runCatching { backend.agent.fetchGatewayModels() }.getOrNull()
+                                models?.firstOrNull()?.let { backend.agent.setModel(it.id) }
+                                localLlmSet = true
+                                state = AiFixItState.Idle
+                            }
+                        },
+                    ) {
+                        Text(stringResource(Res.string.fix_it_local_llm))
+                    }
+                }
             }
             is AiFixItState.Suggestion -> {
                 Text(
@@ -447,6 +503,39 @@ fun AiFixItSection(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // One tap applies the patch block the suggestion carries — only when the project is
+                // known and the reply actually has one. The engine replaces the named text exactly
+                // once, and says plainly when it cannot.
+                if (projectRootPath != null && current.text.contains("```fix")) {
+                    if (applying) {
+                        Text(
+                            stringResource(Res.string.fix_it_applying),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    applying = true
+                                    applyMessage = null
+                                    val result = backend.projects.applyFixPatch(projectRootPath, current.text)
+                                    applyMessage = result.message
+                                    applying = false
+                                }
+                            },
+                        ) {
+                            Text(stringResource(Res.string.fix_it_apply))
+                        }
+                    }
+                }
+                applyMessage?.let { message ->
+                    Text(
+                        message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
     }

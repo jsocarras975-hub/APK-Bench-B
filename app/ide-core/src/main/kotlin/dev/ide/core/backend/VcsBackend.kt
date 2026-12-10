@@ -1,8 +1,13 @@
 package dev.ide.core.backend
 
+import dev.ide.ui.backend.UiAppUpdateCheck
+import dev.ide.ui.backend.UiCloudBuildDownload
+import dev.ide.ui.backend.UiCloudBuildRun
 import dev.ide.ui.backend.UiFeatures
 import dev.ide.core.BackendContext
 import dev.ide.core.plugins.VcsPlugin
+import dev.ide.core.SelfUpdate
+import dev.ide.core.project.CloudBuild
 import dev.ide.core.project.ImportableKind
 import dev.ide.platform.log.Log
 import dev.ide.ui.backend.UiForgePullRequest
@@ -583,6 +588,88 @@ internal class VcsBackend(private val ctx: BackendContext) : VcsService {
         }
     }
 
+    // ---- cloud build ---------------------------------------------------------------------------
+
+    override suspend fun dispatchCloudBuild(repo: String, ref: String, task: String, projectPath: String): Long? {
+        val token = activeToken() ?: throw VcsException(VcsText.of(VcsMessage.SIGN_IN_FIRST))
+        val slug = CloudBuild.parseRepo(repo)
+            ?: throw VcsException(
+                VcsText.literal("That repository name isn't owner/name — use something like yourname/my-app."),
+            )
+        val dispatchedAt = System.currentTimeMillis()
+        try {
+            withContext(Dispatchers.IO) {
+                forge.dispatchWorkflow(
+                    token,
+                    CloudBuild.WORKFLOW_OWNER,
+                    CloudBuild.WORKFLOW_REPO,
+                    CloudBuild.WORKFLOW_FILE,
+                    CloudBuild.WORKFLOW_REF,
+                    mapOf(
+                        "project_repo" to "${slug.first}/${slug.second}",
+                        "project_ref" to ref.ifBlank { "main" },
+                        "task" to task.ifBlank { CloudBuild.DEFAULT_TASK },
+                        "project_path" to projectPath.trim(),
+                    ),
+                )
+            }
+        } catch (e: VcsAuthException) {
+            noteRefusal(e)
+            throw e
+        }
+        // GitHub answers the dispatch with no run id; the run appears a moment later. Wait briefly, then
+        // take the newest run from this dispatch — the caller keeps polling when it has not appeared yet.
+        delay(5_000)
+        return cloudBuildRuns().firstOrNull { it.createdMs >= dispatchedAt - 5_000L }?.id
+    }
+
+    override suspend fun cloudBuildRuns(): List<UiCloudBuildRun> {
+        val token = activeToken() ?: return emptyList()
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                forge.workflowRuns(token, CloudBuild.WORKFLOW_OWNER, CloudBuild.WORKFLOW_REPO, CloudBuild.WORKFLOW_FILE)
+            }.map { UiCloudBuildRun(it.id, it.status, it.conclusion, it.webUrl, it.createdMs) }
+        }.getOrElse { e ->
+            noteRefusal(e)
+            log.warn("Could not list cloud-build runs", e)
+            emptyList()
+        }
+    }
+
+    override suspend fun downloadCloudBuildApks(
+        runId: Long,
+        projectRootPath: String,
+        projectName: String,
+    ): UiCloudBuildDownload {
+        val token = activeToken() ?: return UiCloudBuildDownload(error = "Sign in to GitHub first.")
+        val manager = ctx.manager ?: return UiCloudBuildDownload(error = "Cloud build is not supported by this backend")
+        return try {
+            val artifacts = withContext(Dispatchers.IO) {
+                forge.workflowArtifacts(token, CloudBuild.WORKFLOW_OWNER, CloudBuild.WORKFLOW_REPO, runId)
+            }
+            val artifact = artifacts.firstOrNull { it.name == CloudBuild.ARTIFACT_NAME && !it.expired }
+                ?: return UiCloudBuildDownload(error = "The cloud build has no finished APK yet — it may still be running.")
+            val zipBytes = withContext(Dispatchers.IO) {
+                forge.downloadArtifact(token, CloudBuild.WORKFLOW_OWNER, CloudBuild.WORKFLOW_REPO, artifact.id)
+            }
+            val outDir = CloudBuild.cloudOutputDir(Path.of(projectRootPath))
+            val written = withContext(Dispatchers.IO) { CloudBuild.extractApks(zipBytes, outDir) }
+            if (written.isEmpty()) {
+                return UiCloudBuildDownload(error = "The cloud build finished, but its download held no APK.")
+            }
+            val recorded = withContext(Dispatchers.IO) { manager.recordBuiltApks(projectRootPath, projectName) }
+            UiCloudBuildDownload(
+                apkPaths = recorded.map { it.path }.ifEmpty { written.map { it.toString() } },
+            )
+        } catch (e: VcsAuthException) {
+            noteRefusal(e)
+            UiCloudBuildDownload(error = e.userText().english)
+        } catch (e: Exception) {
+            log.warn("Cloud-build download failed", e)
+            UiCloudBuildDownload(error = e.userText().english)
+        }
+    }
+
     /** Mark the active account as needing a new sign-in when [failure] is the forge refusing its token. */
     private suspend fun noteRefusal(failure: Throwable) {
         if (failure !is VcsAuthException) return
@@ -602,6 +689,38 @@ internal class VcsBackend(private val ctx: BackendContext) : VcsService {
             forge.createPullRequest(token, slug.first, slug.second, title.trim(), body, head, base)
         }
         ok(VcsMessage.PR_OPENED, pr.number)
+    }
+
+    // ---- self-update ---------------------------------------------------------------------------
+
+    override suspend fun checkAppUpdate(): UiAppUpdateCheck {
+        return try {
+            val release = withContext(Dispatchers.IO) {
+                forge.latestRelease(activeToken(), SelfUpdate.REPO_OWNER, SelfUpdate.REPO_NAME)
+            }
+            val check = SelfUpdate.check(release)
+            UiAppUpdateCheck(check.latestTag, check.apkUrl, check.apkName, check.isNewer)
+        } catch (e: Exception) {
+            log.warn("App-update check failed", e)
+            UiAppUpdateCheck(error = e.userText().english)
+        }
+    }
+
+    override suspend fun downloadAppUpdate(apkUrl: String, fileName: String): String? {
+        val root = ctx.manager?.sharedRoot ?: return null
+        return try {
+            val bytes = withContext(Dispatchers.IO) { forge.downloadReleaseAsset(apkUrl) }
+            if (bytes.isEmpty()) return null
+            withContext(Dispatchers.IO) {
+                val dir = root.resolve("updates").also { Files.createDirectories(it) }
+                val file = dir.resolve(fileName)
+                Files.write(file, bytes)
+                file.toString()
+            }
+        } catch (e: Exception) {
+            log.warn("App-update download failed", e)
+            null
+        }
     }
 
     // ---- repository access ---------------------------------------------------------------------

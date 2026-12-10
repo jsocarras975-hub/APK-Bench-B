@@ -26,6 +26,18 @@ object AndroidFeatureDependencies {
     /** The lowest minSdk [COMPOSE] supports: activity-compose 1.13 and Compose ui/foundation 1.11 declare 23. */
     const val COMPOSE_MIN_SDK = 23
 
+    /** The Hilt (Dagger) runtime — `@AndroidEntryPoint`, `@HiltAndroidApp`, `@Inject`. The KSP processor
+     *  that generates the Hilt code is bundled by the IDE, so a template only declares the runtime. */
+    val HILT: List<String> = listOf(
+        "com.google.dagger:hilt-android:2.60.1",
+    )
+
+    /** The Room runtime — `@Entity`, `@Dao`, `RoomDatabase`. The KSP processor that generates the
+     *  database implementation is bundled by the IDE, so a template only declares the runtime. */
+    val ROOM: List<String> = listOf(
+        "androidx.room:room-runtime:2.8.4",
+    )
+
     /** The kotlin-parcelize runtime — carries the `@Parcelize`/`Parceler` annotations. Adding it puts the
      *  `@Parcelize` marker on the classpath, which is what activates the bundled parcelize compiler plugin. */
     val PARCELIZE: List<String> = listOf("org.jetbrains.kotlin:kotlin-parcelize-runtime:2.4.0")

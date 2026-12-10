@@ -1,0 +1,80 @@
+name: Cloud Build
+
+# Builds a project from any public repository, for the in-app "Build in the cloud" fallback: when an
+# on-device build cannot run, Bench-B dispatches this workflow with the project repository and Gradle
+# task, then downloads the `cloud-build-apk` artifact back into "My APKs".
+#
+# Private repositories do not work yet: the checkout below runs with this repository's own token,
+# which cannot see another private repository. A project that lives in a private repository needs this
+# same workflow file in its own repository instead (and a dispatch aimed at that repository).
+on:
+  workflow_dispatch:
+    inputs:
+      project_repo:
+        description: "The repository holding the project to build, as owner/name"
+        required: true
+        type: string
+      project_ref:
+        description: "Branch, tag, or commit to build"
+        required: false
+        default: "main"
+        type: string
+      task:
+        description: "Gradle task to run, e.g. :app:assembleDebug"
+        required: false
+        default: ":app:assembleDebug"
+        type: string
+      project_path:
+        description: "Folder inside the repo holding the Gradle project (empty = repo root)"
+        required: false
+        default: ""
+        type: string
+
+env:
+  JAVA_VERSION: "25"
+
+concurrency:
+  group: cloud-build-${{ inputs.project_repo }}-${{ inputs.project_ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: cloud-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.project_repo }}
+          ref: ${{ inputs.project_ref }}
+
+      - name: Set up JDK ${{ env.JAVA_VERSION }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 platforms;android-36.1 build-tools;36.0.0"
+
+      - name: Disable Kotlin incremental compilation (CI)
+        run: |
+          mkdir -p ~/.gradle
+          echo "kotlin.incremental=false" >> ~/.gradle/gradle.properties
+
+      - name: Build APK
+        run: |
+          if [ -n "${{ inputs.project_path }}" ]; then cd "${{ inputs.project_path }}"; fi
+          ./gradlew ${{ inputs.task }} --console=plain --stacktrace
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cloud-build-apk
+          path: "**/build/outputs/apk/**/*.apk"
+          if-no-files-found: error
+          retention-days: 30

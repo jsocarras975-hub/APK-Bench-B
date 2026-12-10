@@ -25,17 +25,28 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.ide.ui.backend.FileActions
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiBuiltApk
+import dev.ide.ui.backend.UiCrashCheck
+import dev.ide.ui.backend.UiMappedFrame
+import dev.ide.ui.backend.UiWatchedApp
 import dev.ide.ui.components.IconButtonCa
 import dev.ide.ui.dialog.AlertDialog
 import dev.ide.ui.generated.resources.Res
 import dev.ide.ui.generated.resources.home_cancel
 import dev.ide.ui.generated.resources.my_apks_bundle
+import dev.ide.ui.generated.resources.my_apks_check_crash
+import dev.ide.ui.generated.resources.my_apks_crash_checking
+import dev.ide.ui.generated.resources.my_apks_crash_frames_title
+import dev.ide.ui.generated.resources.my_apks_crash_no_trace
+import dev.ide.ui.generated.resources.my_apks_crash_none
+import dev.ide.ui.generated.resources.my_apks_crash_title
+import dev.ide.ui.generated.resources.my_apks_crash_trace_title
 import dev.ide.ui.generated.resources.my_apks_delete
 import dev.ide.ui.generated.resources.my_apks_delete_action
 import dev.ide.ui.generated.resources.my_apks_delete_body
@@ -49,6 +60,9 @@ import dev.ide.ui.generated.resources.my_apks_share
 import dev.ide.ui.generated.resources.my_apks_subtitle
 import dev.ide.ui.generated.resources.my_apks_title
 import dev.ide.ui.generated.resources.my_apks_qr_code
+import dev.ide.ui.generated.resources.my_apks_unwatch
+import dev.ide.ui.generated.resources.my_apks_watch
+import dev.ide.ui.generated.resources.my_apks_watched
 import dev.ide.ui.generated.resources.qr_dialog_note
 import dev.ide.ui.generated.resources.qr_dialog_title
 import dev.ide.ui.icons.CaIcons
@@ -74,12 +88,25 @@ fun MyApksScreen(
 ) {
     val scope = rememberCoroutineScope()
     var apks by remember { mutableStateOf<List<UiBuiltApk>>(emptyList()) }
+    var watched by remember { mutableStateOf<List<UiWatchedApp>>(emptyList()) }
     var confirmDelete by remember { mutableStateOf<UiBuiltApk?>(null) }
     /** The local link the QR dialog shows, or null when it is closed. */
     var qrText by remember { mutableStateOf<String?>(null) }
+    /** The package whose crash report is open (null = no report open); [crashCheck] is its content. */
+    var crashFor by remember { mutableStateOf<String?>(null) }
+    var crashCheck by remember { mutableStateOf<UiCrashCheck?>(null) }
 
     fun refresh() {
-        scope.launch { apks = backend.projects.builtApks() }
+        scope.launch {
+            apks = backend.projects.builtApks()
+            watched = backend.projects.watchedApps()
+        }
+    }
+
+    fun checkCrash(packageName: String) {
+        crashFor = packageName
+        crashCheck = null
+        scope.launch { crashCheck = backend.projects.checkWatchedCrashes(packageName) }
     }
     LaunchedEffect(Unit) { refresh() }
 
@@ -152,6 +179,38 @@ fun MyApksScreen(
                     Text(stringResource(Res.string.my_apks_delete), color = MaterialTheme.colorScheme.error)
                 }
             }
+            // Crash catcher: watch this app, and check its newest crash when it dies.
+            if (!apk.isBundle) {
+                val watchedEntry = watched.firstOrNull { it.apkPath == apk.path }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (watchedEntry != null) {
+                        Text(
+                            stringResource(Res.string.my_apks_watched),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        OutlinedButton(onClick = { checkCrash(watchedEntry.packageName) }) {
+                            Text(stringResource(Res.string.my_apks_check_crash))
+                        }
+                        TextButton(onClick = {
+                            scope.launch {
+                                backend.projects.unwatchApp(watchedEntry.packageName)
+                                refresh()
+                            }
+                        }) {
+                            Text(stringResource(Res.string.my_apks_unwatch))
+                        }
+                    } else {
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                backend.projects.watchApp(apk.path)
+                                refresh()
+                            }
+                        }) {
+                            Text(stringResource(Res.string.my_apks_watch))
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.size(4.dp))
         }
     }
@@ -162,6 +221,67 @@ fun MyApksScreen(
             qrText = text,
             note = stringResource(Res.string.qr_dialog_note),
             onDismiss = { qrText = null },
+        )
+    }
+
+    // The crash report for a watched app: what the OS recorded, the frames that point into the project,
+    // and the trace — or the plain reason there is nothing to show (no crash yet, or the OS would not
+    // hand over the trace on this device).
+    crashFor?.let { pkg ->
+        val check = crashCheck
+        AlertDialog(
+            onDismissRequest = { crashFor = null; crashCheck = null },
+            title = { Text(stringResource(Res.string.my_apks_crash_title, pkg)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (check == null) {
+                        Text(stringResource(Res.string.my_apks_crash_checking))
+                    } else {
+                        val report = check.report
+                        if (report == null) {
+                            Text(check.unavailable ?: stringResource(Res.string.my_apks_crash_none))
+                        } else {
+                            Text(
+                                report.reasonText + " · " + report.dateText,
+                                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                            )
+                            report.description?.takeIf { it.isNotBlank() }?.let { description ->
+                                Text(description, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (report.frames.isNotEmpty()) {
+                                Text(
+                                    stringResource(Res.string.my_apks_crash_frames_title),
+                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                                )
+                                for (frame in report.frames) {
+                                    Text(
+                                        crashFrameText(frame),
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                }
+                            }
+                            if (report.traceAvailable) {
+                                Text(
+                                    stringResource(Res.string.my_apks_crash_trace_title),
+                                    style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    report.trace?.take(1500) ?: "",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            } else {
+                                Text(stringResource(Res.string.my_apks_crash_no_trace))
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { crashFor = null; crashCheck = null }) {
+                    Text(stringResource(Res.string.home_cancel))
+                }
+            },
         )
     }
 
@@ -201,3 +321,9 @@ fun MyApksScreen(
     }
 }
 
+/** One crash-report frame as one line: where the crash happened, and the project file when it is one. */
+private fun crashFrameText(frame: UiMappedFrame): String {
+    val linePart = if (frame.line > 0) ":${frame.line}" else ""
+    val where = frame.projectPath?.let { "$it$linePart" } ?: "${frame.file}$linePart"
+    return "${frame.className}.${frame.method} — $where"
+}

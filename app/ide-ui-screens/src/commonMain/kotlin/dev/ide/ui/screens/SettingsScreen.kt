@@ -37,6 +37,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import dev.ide.ui.backend.FileActions
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.UiAutoDisabledInspection
+import dev.ide.ui.backend.UiAppUpdateCheck
 import dev.ide.ui.backend.UiEncryptedBackupResult
 import dev.ide.ui.backend.UiEncryptedRestoreResult
 import dev.ide.ui.backend.UiInspection
@@ -79,6 +81,13 @@ import dev.ide.ui.generated.resources.close
 import dev.ide.ui.generated.resources.home_cancel
 import dev.ide.ui.generated.resources.settings_all_settings
 import dev.ide.ui.generated.resources.settings_backup_encrypted_title
+import dev.ide.ui.generated.resources.settings_update_available
+import dev.ide.ui.generated.resources.settings_update_checking
+import dev.ide.ui.generated.resources.settings_update_download
+import dev.ide.ui.generated.resources.settings_update_downloading
+import dev.ide.ui.generated.resources.settings_update_latest
+import dev.ide.ui.generated.resources.settings_update_none
+import dev.ide.ui.generated.resources.settings_update_title
 import dev.ide.ui.generated.resources.settings_backup_keystore_note
 import dev.ide.ui.generated.resources.settings_backup_need_passphrase
 import dev.ide.ui.generated.resources.settings_backup_passphrase
@@ -105,6 +114,7 @@ import dev.ide.ui.platform.PlatformBackHandler
 import dev.ide.ui.platform.rememberNotificationPermissionController
 import dev.ide.ui.theme.Ca
 import dev.ide.ui.theme.Motion
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 private val WIDE_BREAKPOINT = 720.dp
@@ -118,6 +128,8 @@ private const val ACTION_BACKUP = "backup"
 /** "Backup & restore" page actions: one encrypted backup file, locked with a passphrase. */
 private const val ACTION_BACKUP_ENCRYPTED = "backupEncrypted"
 private const val ACTION_RESTORE_ENCRYPTED = "restoreEncrypted"
+/** "App updates" page action: check the repo's releases for a newer APK Bench-B. */
+private const val ACTION_CHECK_UPDATE = "checkUpdate"
 /** Build Runtime page action: re-request the runtime notification permission (mirrors
  *  `BuiltInSettingsPages.BUILD_NOTIFICATIONS`). Needs the platform permission launcher, so it's handled here. */
 private const val ACTION_BUILD_NOTIFICATIONS = "buildNotifications"
@@ -149,6 +161,10 @@ fun SettingsScreen(
     pageId: String? = null,
 ) {
     val state = rememberSettingsScreenState(backend)
+    val scope = rememberCoroutineScope()
+    // The app-update check result, or null when no check has run (or its dialog is closed).
+    var updateCheck by remember { mutableStateOf<UiAppUpdateCheck?>(null) }
+    var updateDownloading by remember { mutableStateOf(false) }
     val pages = remember(view, state.structuralRefresh) {
         backend.settings.settingsPages().filter {
             when (view) {
@@ -192,6 +208,14 @@ fun SettingsScreen(
                             restorePassphraseDialog = true
                         }
                     }
+                }
+            }
+            ACTION_CHECK_UPDATE -> {
+                // Check-only until the user taps Download & install in the result dialog: nothing is
+                // downloaded by checking.
+                state.show(SettingsToast.Message(stringResource(Res.string.settings_update_checking)))
+                scope.launch {
+                    updateCheck = backend.vcs.checkAppUpdate()
                 }
             }
             // Re-request the notification permission; if the OS won't re-prompt (permanently denied), route to
@@ -257,6 +281,28 @@ fun SettingsScreen(
             }
             restoreResult?.let { result ->
                 EncryptedRestoreResultDialog(result = result, onDismiss = { restoreResult = null })
+            }
+            updateCheck?.let { check ->
+                AppUpdateDialog(
+                    check = check,
+                    downloading = updateDownloading,
+                    onDownload = {
+                        val url = check.apkUrl ?: return@AppUpdateDialog
+                        val name = check.apkName ?: "apk-bench-b.apk"
+                        updateDownloading = true
+                        scope.launch {
+                            val path = backend.vcs.downloadAppUpdate(url, name)
+                            updateDownloading = false
+                            if (path != null) {
+                                updateCheck = null
+                                fileActions.installApk(path)
+                            } else {
+                                updateCheck = check.copy(error = "The download failed — check the connection and try again.")
+                            }
+                        }
+                    },
+                    onDismiss = { updateCheck = null },
+                )
             }
         }
     }
@@ -387,6 +433,37 @@ private fun EncryptedBackupResultDialog(
         confirmButton = {
             if (result.error == null && result.path.isNotEmpty()) {
                 TextButton(onClick = onShare) { Text(stringResource(Res.string.settings_backup_share)) }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(Res.string.close)) }
+        },
+    )
+}
+
+/** The app-update check result: what the newest release is, and Download & install when it is newer. */
+@Composable
+private fun AppUpdateDialog(
+    check: UiAppUpdateCheck,
+    downloading: Boolean,
+    onDownload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val body = when {
+        check.error != null -> check.error
+        check.latestTag == null -> stringResource(Res.string.settings_update_none)
+        !check.isNewer -> stringResource(Res.string.settings_update_latest, check.latestTag)
+        else -> stringResource(Res.string.settings_update_available, check.latestTag)
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(Res.string.settings_update_title)) },
+        text = { Text(body, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            if (check.isNewer && check.apkUrl != null) {
+                TextButton(onClick = onDownload, enabled = !downloading) {
+                    Text(stringResource(if (downloading) Res.string.settings_update_downloading else Res.string.settings_update_download))
+                }
             }
         },
         dismissButton = {

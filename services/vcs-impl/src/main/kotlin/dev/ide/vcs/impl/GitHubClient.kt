@@ -2,9 +2,12 @@ package dev.ide.vcs.impl
 
 import dev.ide.vcs.DeviceAuthPoll
 import dev.ide.vcs.DeviceAuthorization
+import dev.ide.vcs.ForgeArtifact
 import dev.ide.vcs.ForgeClient
 import dev.ide.vcs.ForgePullRequest
+import dev.ide.vcs.ForgeRelease
 import dev.ide.vcs.ForgeRepo
+import dev.ide.vcs.ForgeWorkflowRun
 import dev.ide.vcs.VcsAccount
 import dev.ide.vcs.VcsAuthException
 import dev.ide.vcs.VcsException
@@ -168,6 +171,199 @@ class GitHubClient(
         json.errorMessage()?.let { throw VcsException(it) }
         return json.toPullRequest()
     }
+
+    // ---- workflows (cloud build) -------------------------------------------------------------------
+
+    override fun dispatchWorkflow(
+        token: String,
+        owner: String,
+        name: String,
+        workflowFile: String,
+        ref: String,
+        inputs: Map<String, String>,
+    ) {
+        val payload = buildString {
+            append("{\"ref\":").append(quote(ref))
+            append(",\"inputs\":{")
+            append(inputs.entries.joinToString(",") { (k, v) -> "${quote(k)}:${quote(v)}" })
+            append("}}")
+        }
+        val request = Request.Builder()
+            .url("$apiBase/repos/$owner/$name/actions/workflows/$workflowFile/dispatches")
+            .post(payload.toRequestBody(JSON_MEDIA))
+            .apply { apiHeaders(token) }
+            .build()
+        // GitHub answers 204 with an empty body; `execute` would fail parsing it as JSON, so the call
+        // runs raw here and only a non-2xx answer is an error.
+        val response = try {
+            http.newCall(request).execute()
+        } catch (e: IOException) {
+            throw VcsException(
+                networkFailureText(e, request.url.host)
+                    ?: msg(VcsMessage.WITH_REASON, msg(VcsMessage.GH_UNREACHABLE), VcsText.literal(e.reason())),
+                e,
+            )
+        }
+        response.use {
+            if (it.code == 401 || it.code == 403) {
+                throw VcsAuthException(msg(VcsMessage.GH_CREDENTIALS_REJECTED, it.code))
+            }
+            if (!it.isSuccessful) {
+                val text = it.body?.string().orEmpty()
+                throw VcsException(
+                    parseBody(text)?.errorMessage()?.let(VcsText::literal) ?: msg(VcsMessage.GH_HTTP_ERROR, it.code),
+                )
+            }
+        }
+    }
+
+    override fun workflowRuns(token: String, owner: String, name: String, workflowFile: String): List<ForgeWorkflowRun> {
+        val json = getForJson("$apiBase/repos/$owner/$name/actions/workflows/$workflowFile/runs?per_page=5", token)
+        val items = (json as? JsonObject)?.get("workflow_runs") as? JsonArray ?: return emptyList()
+        return items.filterIsInstance<JsonObject>().map { it.toWorkflowRun() }
+    }
+
+    override fun workflowArtifacts(token: String, owner: String, name: String, runId: Long): List<ForgeArtifact> {
+        val json = getForJson("$apiBase/repos/$owner/$name/actions/runs/$runId/artifacts", token)
+        val items = (json as? JsonObject)?.get("artifacts") as? JsonArray ?: return emptyList()
+        return items.filterIsInstance<JsonObject>().map { it.toArtifact() }
+    }
+
+    override fun downloadArtifact(token: String, owner: String, name: String, artifactId: Long): ByteArray {
+        // The archive URL 302s to object storage. OkHttp strips Authorization on a cross-host redirect,
+        // but the token must never reach the storage host at all, so the redirect is followed by hand:
+        // the first request carries the token, the second carries nothing.
+        val first = Request.Builder()
+            .url("$apiBase/repos/$owner/$name/actions/artifacts/$artifactId/zip")
+            .get()
+            .apply { apiHeaders(token) }
+            .build()
+        val location = followRedirect(first)
+        val second = Request.Builder()
+            .url(location)
+            .get()
+            .header("Accept", "application/zip")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return downloadBytes(second)
+    }
+
+    /** Execute [request], expecting a 3xx answer, and return its Location. */
+    private fun followRedirect(request: Request): String {
+        val response = try {
+            http.newCall(request).execute()
+        } catch (e: IOException) {
+            throw VcsException(
+                networkFailureText(e, request.url.host)
+                    ?: msg(VcsMessage.WITH_REASON, msg(VcsMessage.GH_UNREACHABLE), VcsText.literal(e.reason())),
+                e,
+            )
+        }
+        response.use {
+            if (it.code == 401 || it.code == 403) {
+                throw VcsAuthException(msg(VcsMessage.GH_CREDENTIALS_REJECTED, it.code))
+            }
+            if (it.code == 301 || it.code == 302 || it.code == 303 || it.code == 307 || it.code == 308) {
+                return it.header("Location")
+                    ?: throw VcsException(msg(VcsMessage.GH_UNEXPECTED))
+            }
+            throw VcsException(msg(VcsMessage.GH_HTTP_ERROR, it.code))
+        }
+    }
+
+    /** Execute [request], expecting a 2xx answer, and return its body bytes untouched. */
+    private fun downloadBytes(request: Request): ByteArray {
+        val response = try {
+            http.newCall(request).execute()
+        } catch (e: IOException) {
+            throw VcsException(
+                networkFailureText(e, request.url.host)
+                    ?: msg(VcsMessage.WITH_REASON, msg(VcsMessage.GH_UNREACHABLE), VcsText.literal(e.reason())),
+                e,
+            )
+        }
+        response.use {
+            if (it.code == 401 || it.code == 403) {
+                throw VcsAuthException(msg(VcsMessage.GH_CREDENTIALS_REJECTED, it.code))
+            }
+            if (!it.isSuccessful) {
+                throw VcsException(msg(VcsMessage.GH_HTTP_ERROR, it.code))
+            }
+            return it.body?.bytes() ?: byteArrayOf()
+        }
+    }
+
+    // ---- releases (self-update) -------------------------------------------------------------------
+
+    override fun latestRelease(token: String?, owner: String, name: String): ForgeRelease? {
+        val request = Request.Builder()
+            .url("$apiBase/repos/$owner/$name/releases/latest")
+            .get()
+            .apply { apiHeaders(token) }
+            .build()
+        val response = try {
+            http.newCall(request).execute()
+        } catch (e: IOException) {
+            throw VcsException(
+                networkFailureText(e, request.url.host)
+                    ?: msg(VcsMessage.WITH_REASON, msg(VcsMessage.GH_UNREACHABLE), VcsText.literal(e.reason())),
+                e,
+            )
+        }
+        response.use {
+            // No releases yet (or no such repo) reads as a 404; that is a real answer, not an error.
+            if (it.code == 404) return null
+            if (it.code == 401 || it.code == 403) {
+                throw VcsAuthException(msg(VcsMessage.GH_CREDENTIALS_REJECTED, it.code))
+            }
+            if (!it.isSuccessful) {
+                throw VcsException(msg(VcsMessage.GH_HTTP_ERROR, it.code))
+            }
+            val obj = parseBody(it.body?.string().orEmpty()) as? JsonObject ?: return null
+            val tag = obj.str("tag_name") ?: return null
+            val assets = (obj["assets"] as? JsonArray).orEmpty()
+                .filterIsInstance<JsonObject>().map { asset -> asset.toReleaseAsset() }
+            return ForgeRelease(
+                tagName = tag,
+                name = obj.str("name").orEmpty(),
+                webUrl = obj.str("html_url").orEmpty(),
+                assets = assets,
+            )
+        }
+    }
+
+    override fun downloadReleaseAsset(downloadUrl: String): ByteArray {
+        // A release asset is a public file: the request carries no token at all, and follows the
+        // storage redirect the same way (the URL itself is the public one).
+        val request = Request.Builder()
+            .url(downloadUrl)
+            .get()
+            .header("Accept", "application/octet-stream")
+            .header("User-Agent", USER_AGENT)
+            .build()
+        return downloadBytes(request)
+    }
+
+    private fun JsonObject.toReleaseAsset(): ForgeReleaseAsset = ForgeReleaseAsset(
+        name = str("name").orEmpty(),
+        downloadUrl = str("browser_download_url").orEmpty(),
+        sizeBytes = (this["size"] as? JsonPrimitive)?.let { it.content.toLongOrNull() } ?: 0L,
+    )
+
+    private fun JsonObject.toWorkflowRun(): ForgeWorkflowRun = ForgeWorkflowRun(
+        id = (this["id"] as? JsonPrimitive)?.let { it.content.toLongOrNull() } ?: 0L,
+        status = str("status").orEmpty(),
+        conclusion = str("conclusion"),
+        webUrl = str("html_url").orEmpty(),
+        createdMs = timestamp(str("created_at")),
+    )
+
+    private fun JsonObject.toArtifact(): ForgeArtifact = ForgeArtifact(
+        id = (this["id"] as? JsonPrimitive)?.let { it.content.toLongOrNull() } ?: 0L,
+        name = str("name").orEmpty(),
+        expired = bool("expired") ?: false,
+        downloadUrl = str("archive_download_url").orEmpty(),
+    )
 
     // ---- wire ----------------------------------------------------------------------------------
 

@@ -16,6 +16,7 @@ import dev.ide.ui.backend.UiArtifactHit
 import dev.ide.ui.backend.UiArtifactSearch
 import dev.ide.ui.backend.UiCachedVersion
 import dev.ide.ui.backend.UiDependencyNode
+import dev.ide.ui.backend.UiDependencyUpdate
 import dev.ide.ui.backend.UiModuleDeps
 import dev.ide.ui.backend.UiRepository
 import dev.ide.ui.icons.CaIcons
@@ -114,6 +115,17 @@ internal class DependenciesPaneState(
     var pendingEdit: UiDependencyNode? by mutableStateOf(null)
         private set
 
+    /** The outdated libraries the last check found, or null when no check has run yet. */
+    var updates: List<UiDependencyUpdate>? by mutableStateOf(null)
+        private set
+    var checkingUpdates: Boolean by mutableStateOf(false)
+        private set
+    var updatesOpen: Boolean by mutableStateOf(false)
+        private set
+    /** Coordinates whose update is in flight, so the row shows progress instead of a second tap. */
+    var updating: Set<String> by mutableStateOf(emptySet())
+        private set
+
     var toast: ToastMsg? by mutableStateOf(null)
         private set
 
@@ -163,6 +175,33 @@ internal class DependenciesPaneState(
         scope.launch {
             backend.deps.retryDependencyResolution()
             reload()
+        }
+    }
+
+    /** Ask the repository index which declared libraries have a newer stable version, and open the list. */
+    fun checkUpdates() {
+        updatesOpen = true
+        scope.launch {
+            checkingUpdates = true
+            updates = runCatching { backend.deps.checkDependencyUpdates(moduleName) }.getOrDefault(emptyList())
+            checkingUpdates = false
+        }
+    }
+
+    fun closeUpdates() { updatesOpen = false }
+
+    /** Update one library to its newest version, then drop it from the list when it stuck. */
+    fun applyUpdate(update: UiDependencyUpdate) {
+        scope.launch {
+            updating = updating + update.coordinate
+            val result = backend.deps.updateDependency(
+                moduleName, update.coordinate, update.latestVersion, update.scope, update.exclusions,
+            )
+            updating = updating - update.coordinate
+            report(result, success = "Updated ${update.name} to ${update.latestVersion}")
+            if (result.success) {
+                updates = updates?.filter { it.coordinate != update.coordinate }
+            }
         }
     }
 

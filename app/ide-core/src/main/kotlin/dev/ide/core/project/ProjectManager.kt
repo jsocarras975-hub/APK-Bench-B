@@ -7,13 +7,17 @@ import dev.ide.android.support.tools.KeystoreRegistry
 import dev.ide.build.ProgramInterpreter
 import dev.ide.core.ANDROID_DEVICE_TOOLS
 import dev.ide.core.APK_INSTALLER
+import dev.ide.core.CRASH_WATCHER
+import dev.ide.core.CrashWatcher
 import dev.ide.core.APP_KEYSTORE_REGISTRY
 import dev.ide.core.APP_LOG_CHANNEL
 import dev.ide.core.APP_RESTARTER
 import dev.ide.core.APP_SDK_MANAGER
 import dev.ide.core.AndroidDeviceTools
 import dev.ide.core.ApkInstaller
+import dev.ide.core.apk.ApkDecoder
 import dev.ide.core.apk.ApkInspector
+import dev.ide.core.apk.ApkRepacker
 import dev.ide.core.AppRestarter
 import dev.ide.core.ApplicationEnvironment
 import dev.ide.core.CUSTOM_VIEW_RUNTIME
@@ -24,6 +28,7 @@ import dev.ide.core.PROGRAM_INTERPRETER
 import dev.ide.core.PROJECT_TEMPLATES
 import dev.ide.core.REAL_VIEW_RUNTIME
 import dev.ide.core.applog.AppLogChannel
+import dev.ide.core.gradle.ApkSplits
 import dev.ide.core.gradle.GradleImport
 import dev.ide.core.gradle.GradleProjectExport
 import dev.ide.core.notify.UserMessageCenter
@@ -152,6 +157,9 @@ data class ZipBuildStart(
     /** What the importer could not fully read from the build scripts (skipped plugins, unmodelled blocks). */
     val notes: List<String> = emptyList(),
     val choices: List<ProjectArchives.Found> = emptyList(),
+    /** The build variants this project offers (`freeDebug`, `paidRelease`, …) — when more than one and no
+     *  variant was chosen yet, the caller asks the user to pick one instead of starting a build. */
+    val variants: List<String> = emptyList(),
     val error: String? = null,
     /** True when the chain stopped because a release build needs a signing key and none is registered
      *  yet — the caller routes to the keystore create screen instead of treating it as a plain failure. */
@@ -159,6 +167,35 @@ data class ZipBuildStart(
     /** What the pre-flight check of the extracted project found (blocking problems, warnings, notes). */
     val preflight: List<PreflightIssue> = emptyList(),
     internal val engine: IdeServices? = null,
+)
+
+/** The result of opening an APK as a project: the decoded project, or the reason it could not be decoded. */
+data class ApkDecodeStart(
+    val projectName: String = "",
+    val projectRootPath: String = "",
+    val packageName: String? = null,
+    val decodedXml: List<String> = emptyList(),
+    val valuesFiles: List<String> = emptyList(),
+    val copied: List<String> = emptyList(),
+    val notes: List<String> = emptyList(),
+    val error: String? = null,
+    internal val engine: IdeServices? = null,
+)
+
+/** The result of rebuilding a decoded-APK project: the rebuilt APK, or the reason it stopped. */
+data class DecodedRebuildStart(
+    val apkPath: String = "",
+    val projectRootPath: String = "",
+    val log: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+/** The result of applying an AI suggestion's fix to a project file. */
+data class FixPatchResult(
+    val applied: Boolean,
+    val file: String = "",
+    val line: Int = -1,
+    val message: String = "",
 )
 
 /**
@@ -184,6 +221,8 @@ class ProjectManager private constructor(
     private val programInterpreter: ProgramInterpreter? = null,
     /** On-device APK installer (from :ide-android) so the android Run works in every opened project. */
     private val apkInstaller: ApkInstaller? = null,
+    /** On-device crash watcher (from :ide-android) so My APKs can watch an app and show its crash log. */
+    private val crashWatcher: CrashWatcher? = null,
     /** On-device app-log channel (from :ide-android): receives a running debug app's forwarded logs for the
      *  Logcat console tab, in every opened project. Null on desktop. */
     private val appLogChannel: AppLogChannel? = null,
@@ -329,6 +368,7 @@ class ProjectManager private constructor(
         androidTools?.let { t -> env.container.registerServiceIfAbsent(ANDROID_DEVICE_TOOLS) { t } }
         programInterpreter?.let { p -> env.container.registerServiceIfAbsent(PROGRAM_INTERPRETER) { p } }
         apkInstaller?.let { i -> env.container.registerServiceIfAbsent(APK_INSTALLER) { i } }
+        crashWatcher?.let { w -> env.container.registerServiceIfAbsent(CRASH_WATCHER) { w } }
         appLogChannel?.let { c -> env.container.registerServiceIfAbsent(APP_LOG_CHANNEL) { c } }
         customViewRuntime?.let { c -> env.container.registerServiceIfAbsent(CUSTOM_VIEW_RUNTIME) { c } }
         kotlinPluginLoader?.let { l -> env.container.registerServiceIfAbsent(KOTLIN_PLUGIN_LOADER) { l } }
@@ -671,6 +711,10 @@ class ProjectManager private constructor(
         release: Boolean = false,
         bundle: Boolean = false,
         skipPreflight: Boolean = false,
+        /** The variant to build (`freeDebug`, `paidRelease`, …); null asks the user when there is more than one. */
+        variant: String? = null,
+        /** Build one small APK per phone type (per-ABI splits) instead of one fat universal APK. */
+        splits: Boolean = false,
     ): ZipBuildStart {
         val contents = runCatching { extractProjectArchive(archivePath) }.getOrElse { e ->
             return ZipBuildStart(error = e.message ?: "Couldn't unpack the archive.")
@@ -698,7 +742,7 @@ class ProjectManager private constructor(
         }
         val services = importProjectFolder(chosen.path)
             ?: return ZipBuildStart(error = "That folder isn't a CodeAssist or Gradle project.")
-        return startBuildAfterImport(services, preflight, release, bundle)
+        return startBuildAfterImport(services, preflight, release, bundle, variant, splits)
     }
 
     /**
@@ -714,6 +758,10 @@ class ProjectManager private constructor(
         release: Boolean = false,
         bundle: Boolean = false,
         skipPreflight: Boolean = false,
+        /** The variant to build (`freeDebug`, `paidRelease`, …); null asks the user when there is more than one. */
+        variant: String? = null,
+        /** Build one small APK per phone type (per-ABI splits) instead of one fat universal APK. */
+        splits: Boolean = false,
     ): ZipBuildStart {
         val folder = Paths.get(folderPath)
         if (!Files.isDirectory(folder)) return ZipBuildStart(error = "That folder doesn't exist any more.")
@@ -728,7 +776,106 @@ class ProjectManager private constructor(
         }
         val services = importProjectFolder(folder)
             ?: return ZipBuildStart(error = "That folder isn't a CodeAssist or Gradle project.")
-        return startBuildAfterImport(services, preflight, release, bundle)
+        return startBuildAfterImport(services, preflight, release, bundle, variant, splits)
+    }
+
+    /**
+     * Open an APK as a project: decode it into a new project folder (manifest and resources as readable
+     * text, dex/assets/native libraries carried through), import that folder like any other project, and
+     * open it. The project is rebuilt with [rebuildDecodedApk], not the Gradle chain — its build file
+     * intentionally has no android plugin, so the normal build has nothing to compile.
+     */
+    fun decodeApkToProject(apkPath: String): ApkDecodeStart {
+        val apk = Paths.get(apkPath)
+        if (!Files.isRegularFile(apk) || !apkPath.endsWith(".apk", ignoreCase = true)) {
+            return ApkDecodeStart(error = "That file isn't an APK.")
+        }
+        val baseName = apk.fileName.toString().removeSuffix(".apk").removeSuffix(".APK").ifBlank { "decoded-apk" }
+        val dest = uniqueProjectDir(baseName)
+        val decoded = runCatching { ApkDecoder.decode(apk, dest) }.getOrElse { e ->
+            runCatching { deleteTree(dest) }
+            return ApkDecodeStart(error = e.message ?: "Couldn't read that APK.")
+        }
+        val ok = runCatching { IdeServices.importExternalProjectAt(dest, sdk(), languageLevel, env) }.getOrDefault(false)
+        if (!ok) {
+            runCatching { deleteTree(dest) }
+            return ApkDecodeStart(error = "The APK decoded, but the project could not be opened.")
+        }
+        val services = open(dest.toString())
+        return ApkDecodeStart(
+            projectName = dest.fileName.toString(),
+            projectRootPath = dest.toString(),
+            packageName = decoded.packageName,
+            decodedXml = decoded.decodedXml,
+            valuesFiles = decoded.valuesFiles,
+            copied = decoded.copied,
+            notes = decoded.notes,
+            engine = services,
+        )
+    }
+
+    /** True when the project at [projectRootPath] is a decoded-APK project (it has the decoder's marker). */
+    fun isDecodedProject(projectRootPath: String): Boolean =
+        ApkDecoder.isDecodedProject(Paths.get(projectRootPath))
+
+    /**
+     * Rebuild a decoded-APK project into an installable APK: re-link the decoded resources with aapt2,
+     * merge the verbatim files back in, and sign it. The rebuilt APK lands in the project's
+     * `build/outputs/apk/decoded/` folder and is recorded in My APKs like any other build.
+     */
+    fun rebuildDecodedApk(projectRootPath: String): DecodedRebuildStart {
+        val projectDir = Paths.get(projectRootPath)
+        if (!ApkDecoder.isDecodedProject(projectDir)) {
+            return DecodedRebuildStart(
+                projectRootPath = projectRootPath,
+                error = "This project was not made by opening an APK, so there is nothing to rebuild.",
+            )
+        }
+        val sdk = ApkRepacker.resolveSdk(androidTools)
+            ?: return DecodedRebuildStart(
+                projectRootPath = projectRootPath,
+                error = "No Android SDK is available to rebuild with — install an SDK first.",
+            )
+        val signing = ApkRepacker.debugSigning(androidTools)
+            ?: return DecodedRebuildStart(
+                projectRootPath = projectRootPath,
+                error = "No signing key is available for the rebuild.",
+            )
+        val outApk = projectDir.resolve("build/outputs/apk/decoded")
+            .resolve("${projectDir.fileName}-decoded.apk")
+        return when (val result = ApkRepacker.create(sdk).rebuild(projectDir, outApk, signing)) {
+            is ApkRepacker.Outcome.Ok -> {
+                recordBuiltApks(projectRootPath, projectDir.fileName?.toString() ?: "")
+                DecodedRebuildStart(apkPath = outApk.toString(), projectRootPath = projectRootPath, log = result.log)
+            }
+            is ApkRepacker.Outcome.Failed -> DecodedRebuildStart(
+                projectRootPath = projectRootPath,
+                log = result.log,
+                error = result.message,
+            )
+        }
+    }
+
+    /**
+     * Apply the fix an AI suggestion carries (one ```fix block): replace the named text in the named
+     * file, exactly once. Nothing is changed when the block is missing, the text is not found, or it
+     * matches more than once — the message says which.
+     */
+    fun applyFixPatch(projectRootPath: String, suggestionText: String): FixPatchResult {
+        val parsed = FixPatch.parse(suggestionText)
+        if (parsed is FixPatch.ParseResult.Failed) {
+            return FixPatchResult(applied = false, message = parsed.message)
+        }
+        val patch = (parsed as FixPatch.ParseResult.Ok).patch
+        return when (val result = FixPatch.apply(Paths.get(projectRootPath), patch)) {
+            is FixPatch.ApplyResult.Applied -> FixPatchResult(
+                applied = true,
+                file = result.file,
+                line = result.line,
+                message = "Fix applied to ${result.file} at line ${result.line}.",
+            )
+            is FixPatch.ApplyResult.Failed -> FixPatchResult(applied = false, message = result.message)
+        }
     }
 
     /**
@@ -740,9 +887,28 @@ class ProjectManager private constructor(
         preflight: List<PreflightIssue>,
         release: Boolean,
         bundle: Boolean,
+        variant: String? = null,
+        splits: Boolean = false,
     ): ZipBuildStart {
         val notes = runCatching { services.compatibilityNotes() }.getOrDefault(emptyList())
         val tasks = runCatching { services.build.runTasks() }.getOrDefault(emptyList())
+        // More than one build variant and none chosen: ask the user to pick one instead of guessing —
+        // the same shape as the multi-project chooser, so the caller re-enters with the choice. A
+        // release build only offers release variants — picking a debug one for it would be a surprise.
+        val variants = BuildVariants.fromTaskIds(tasks.map { it.id })
+            .filter { !release && !bundle || it.endsWith("Release", ignoreCase = true) }
+        if (variant == null && variants.size > 1) {
+            return ZipBuildStart(
+                projectName = services.projectDisplayName(),
+                projectRootPath = services.workspaceRoot.toString(),
+                notes = notes,
+                variants = variants,
+                preflight = preflight,
+                engine = services,
+            )
+        }
+        fun matchesVariant(task: RunTaskOption): Boolean =
+            variant == null || task.id.substringAfterLast(':').equals(variant, ignoreCase = true)
         // The default Run would take the first task of any kind — a console module's `run:` before an
         // Android app's — so pick the Android task explicitly: install + launch first, then assemble.
         // A release build instead assembles the release variant: on a phone the Run list hides plain
@@ -752,10 +918,10 @@ class ProjectManager private constructor(
         val task = when {
             bundle -> {
                 tasks.firstOrNull {
-                    it.id.startsWith("bundle:") && it.id.substringAfterLast(':').endsWith("release", ignoreCase = true)
+                    it.id.startsWith("bundle:") && it.id.substringAfterLast(':').endsWith("release", ignoreCase = true) && matchesVariant(it)
                 } ?: runCatching { services.signing.signableModules() }.getOrNull()?.firstOrNull()
                     ?.let { moduleName ->
-                        RunTaskOption("bundle:$moduleName:release", "bundleRelease · $moduleName", "android")
+                        RunTaskOption("bundle:$moduleName:${variant ?: "release"}", "bundle${(variant ?: "release").replaceFirstChar { it.uppercase() }} · $moduleName", "android")
                     }
                     ?: return ZipBuildStart(
                         projectName = services.projectDisplayName(),
@@ -768,10 +934,10 @@ class ProjectManager private constructor(
             }
             release -> {
                 tasks.firstOrNull {
-                    it.id.startsWith("assemble:") && it.id.substringAfterLast(':').endsWith("release", ignoreCase = true)
+                    it.id.startsWith("assemble:") && it.id.substringAfterLast(':').endsWith("release", ignoreCase = true) && matchesVariant(it)
                 } ?: runCatching { services.signing.signableModules() }.getOrNull()?.firstOrNull()
                     ?.let { moduleName ->
-                        RunTaskOption("assemble:$moduleName:release", "assembleRelease · $moduleName", "android")
+                        RunTaskOption("assemble:$moduleName:${variant ?: "release"}", "assemble${(variant ?: "release").replaceFirstChar { it.uppercase() }} · $moduleName", "android")
                     }
                     ?: return ZipBuildStart(
                         projectName = services.projectDisplayName(),
@@ -783,8 +949,8 @@ class ProjectManager private constructor(
                     )
             }
             else -> {
-                tasks.firstOrNull { it.id.startsWith("androidRun:") }
-                    ?: tasks.firstOrNull { it.id.startsWith("assemble:") }
+                tasks.firstOrNull { it.id.startsWith("androidRun:") && matchesVariant(it) }
+                    ?: tasks.firstOrNull { it.id.startsWith("assemble:") && matchesVariant(it) }
                     ?: tasks.firstOrNull { it.id.startsWith("build:") }
                     ?: return ZipBuildStart(
                         projectName = services.projectDisplayName(),
@@ -828,6 +994,29 @@ class ProjectManager private constructor(
                     if (result != null && !result.success) {
                         allNotes += "Couldn't set the release key for $moduleName: ${result.message}"
                     }
+                }
+            }
+        }
+        // Per-ABI splits, before the build starts: the splits block goes into the app module's build
+        // file on disk (the imported copy), so Gradle reads it when the task runs. The editor's model
+        // was loaded from the file before the edit, so it does not know about the splits yet — the
+        // build itself does, which is what matters here.
+        if (splits) {
+            val moduleName = task.id.split(":").getOrNull(1).orEmpty()
+            val moduleDir = if (moduleName.isBlank()) services.workspaceRoot
+            else services.workspaceRoot.resolve(moduleName.replace(':', '/'))
+            val buildFile = listOf("build.gradle.kts", "build.gradle")
+                .map { moduleDir.resolve(it) }.firstOrNull { Files.isRegularFile(it) }
+            when {
+                buildFile == null -> allNotes +=
+                    "Per-phone APKs were asked for, but the app module's build file could not be found — building the usual universal APK."
+                else -> when (val splitResult = ApkSplits.enable(buildFile)) {
+                    ApkSplits.Result.Inserted -> allNotes +=
+                        "Per-phone APKs on: the build will make one small APK per phone type (arm64-v8a first)."
+                    ApkSplits.Result.AlreadyPresent -> allNotes +=
+                        "Per-phone APKs were already on for this project."
+                    is ApkSplits.Result.Failed -> allNotes +=
+                        "Per-phone APKs could not be turned on: ${splitResult.message}"
                 }
             }
         }
@@ -922,6 +1111,52 @@ class ProjectManager private constructor(
         val existed = builtApkLibrary.list().any { it.path == path }
         builtApkLibrary.remove(path) { p -> runCatching { Files.deleteIfExists(Paths.get(p)) } }
         return existed
+    }
+
+    // ---- crash catcher ("Watch this app") ----
+
+    private val crashWatchStore by lazy { CrashWatchStore(::preference, ::setPreference) }
+
+    /** The apps being watched for crashes, by package. */
+    fun watchedApps(): List<WatchedApp> = crashWatchStore.list()
+
+    /**
+     * Watch the app in the APK at [apkPath]: when it crashes, My APKs can show the crash log. Returns the
+     * package now watched, or null when the APK could not be read. The project root is recovered from the
+     * APK's path when it is a build output, so stack traces map into the project it came from.
+     */
+    fun watchApp(apkPath: String): String? {
+        val info = runCatching { ApkInspector.inspect(Paths.get(apkPath)) }.getOrNull() ?: return null
+        val packageName = info.packageName.takeIf { it.isNotBlank() } ?: return null
+        val projectRoot = apkPath.replace('\\', '/').substringBefore("/build/outputs/").ifBlank { "" }
+        crashWatchStore.watch(WatchedApp(packageName, apkPath, projectRoot))
+        return packageName
+    }
+
+    /** Stop watching [packageName]. True when it was being watched. */
+    fun unwatchApp(packageName: String): Boolean {
+        val wasWatched = crashWatchStore.list().any { it.packageName == packageName }
+        crashWatchStore.unwatch(packageName)
+        return wasWatched
+    }
+
+    /**
+     * The newest crash for [packageName], with its stack frames mapped into the watched app's project —
+     * or the plain-language reason there is none to show (no watcher on this host, no crash recorded yet,
+     * or the OS would not hand over the trace, in which case the report says so instead of faking one).
+     */
+    fun checkWatchedCrashes(packageName: String): CrashCatcher.CrashCheck {
+        val watcher = crashWatcher
+            ?: return CrashCatcher.CrashCheck(unavailable = "Crash watching isn't available on this device.")
+        val watched = crashWatchStore.list().firstOrNull { it.packageName == packageName }
+            ?: return CrashCatcher.CrashCheck(unavailable = "That app isn't being watched.")
+        val exits = runCatching { watcher.recentExits(packageName, 5) }.getOrDefault(emptyList())
+        val crash = exits.firstOrNull { dev.ide.core.CrashReasons.isCrash(it.reason) }
+            ?: return CrashCatcher.CrashCheck(unavailable = "No crash recorded for this app yet.")
+        val projectRoot = watched.projectRootPath.takeIf { it.isNotBlank() }?.let { Paths.get(it) }
+        val report = CrashCatcher.reportFor(crash, projectRoot)
+        crashWatchStore.markSeen(packageName, crash.timestampMs)
+        return CrashCatcher.CrashCheck(report = report)
     }
 
     /**
@@ -1660,6 +1895,8 @@ class ProjectManager private constructor(
             legacyDataDirs: List<Path> = emptyList(),
             /** Installs onto a connected device over adb, so the android Run works from the desktop too. */
             apkInstaller: ApkInstaller? = null,
+            /** Reads other apps' exit history, so My APKs can watch an app (desktop hosts rarely have one). */
+            crashWatcher: CrashWatcher? = null,
         ): ProjectManager =
             ProjectManager(
                 projectsRoot,
@@ -1670,6 +1907,7 @@ class ProjectManager private constructor(
                 androidTools = null,
                 legacyDataDirs = legacyDataDirs,
                 apkInstaller = apkInstaller,
+                crashWatcher = crashWatcher,
             )
 
         /**
@@ -1697,6 +1935,8 @@ class ProjectManager private constructor(
             deviceApiLevel: Int = 21,
             /** The host's APK installer, so the android Run (build + install + launch) works on device. */
             apkInstaller: ApkInstaller? = null,
+            /** The host's crash watcher, so My APKs can watch an app and show its crash log on device. */
+            crashWatcher: CrashWatcher? = null,
             /** The host's live custom-view runtime, so the layout preview renders custom views in every project. */
             customViewRuntime: dev.ide.preview.impl.CustomViewRuntime? = null,
             /** The host's real-view layout renderer (layoutlib-on-device), so the preview can render real views. */
@@ -1764,6 +2004,7 @@ class ProjectManager private constructor(
                 legacyDataDirs = legacyDataDirs,
                 programInterpreter = programInterpreter,
                 apkInstaller = apkInstaller,
+                crashWatcher = crashWatcher,
                 appLogChannel = appLogChannel,
                 customViewRuntime = customViewRuntime,
                 realViewRuntime = realViewRuntime,

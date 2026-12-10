@@ -573,6 +573,9 @@ interface DependencyService {
     /** Published versions of the declared library [coordinate]'s artifact, newest-first (the version picker). */
     suspend fun availableVersions(moduleName: String, coordinate: String): List<String> = emptyList()
 
+    /** Outdated declared libraries of [moduleName]: each with the newest stable version newer than the declared one. */
+    suspend fun checkDependencyUpdates(moduleName: String): List<UiDependencyUpdate> = emptyList()
+
     /**
      * The libraries the open file [path] (live buffer [text]) uses but its module has not added: imports that do
      * not resolve, classes typed by name, layout tags naming a library view. Read off the file's current
@@ -1003,6 +1006,10 @@ interface ProjectService {
         bundle: Boolean = false,
         /** Skip the pre-flight check (the user chose "Build anyway" after it stopped the build). */
         skipPreflight: Boolean = false,
+        /** The variant to build (`freeDebug`, `paidRelease`, …); null asks the user when there is more than one. */
+        variant: String? = null,
+        /** Build one small APK per phone type (per-ABI splits) instead of one fat universal APK. */
+        splits: Boolean = false,
     ): UiOneTapBuild =
         UiOneTapBuild(error = "One-tap build is not supported by this backend")
 
@@ -1016,8 +1023,29 @@ interface ProjectService {
         release: Boolean = false,
         bundle: Boolean = false,
         skipPreflight: Boolean = false,
+        /** The variant to build (`freeDebug`, `paidRelease`, …); null asks the user when there is more than one. */
+        variant: String? = null,
+        /** Build one small APK per phone type (per-ABI splits) instead of one fat universal APK. */
+        splits: Boolean = false,
     ): UiOneTapBuild =
         UiOneTapBuild(error = "One-tap build is not supported by this backend")
+
+    /**
+     * Open an APK as a project: decode it into a new project (manifest and resources as readable text,
+     * dex/assets/native libraries carried through) and open it. Rebuild it with [rebuildDecodedApk].
+     */
+    suspend fun decodeApkToProject(apkPath: String): UiApkDecode =
+        UiApkDecode(error = "Opening an APK as a project is not supported by this backend")
+
+    /** True when the project at [rootPath] is a decoded-APK project (rebuilt with [rebuildDecodedApk]). */
+    suspend fun isDecodedProject(rootPath: String): Boolean = false
+
+    /**
+     * Rebuild a decoded-APK project into an installable APK: re-link the decoded resources, merge the
+     * verbatim files back in, and sign it. The APK lands in My APKs like any other build.
+     */
+    suspend fun rebuildDecodedApk(projectRootPath: String): UiDecodedRebuild =
+        UiDecodedRebuild(error = "Rebuilding a decoded APK is not supported by this backend")
 
     /** Drop what [extractProjectArchive] unpacked, when its import is abandoned. */
     suspend fun discardProjectArchive() {}
@@ -1034,6 +1062,30 @@ interface ProjectService {
 
     /** Forget the recorded APK at [path] and delete its file. False when nothing was recorded for it. */
     suspend fun removeBuiltApk(path: String): Boolean = false
+
+    /**
+     * Watch the app in the APK at [apkPath] for crashes ("Watch this app" in My APKs). Returns the
+     * package now watched, or null when the APK could not be read.
+     */
+    suspend fun watchApp(apkPath: String): String? = null
+
+    /** Stop watching [packageName]. True when it was being watched. */
+    suspend fun unwatchApp(packageName: String): Boolean = false
+
+    /** The apps being watched for crashes, by package. */
+    suspend fun watchedApps(): List<UiWatchedApp> = emptyList()
+
+    /** The newest crash for [packageName], or the plain-language reason there is none to show. */
+    suspend fun checkWatchedCrashes(packageName: String): UiCrashCheck =
+        UiCrashCheck(unavailable = "Crash watching isn't available on this device.")
+
+    /**
+     * Apply the fix an AI suggestion carries (one ```fix block) to a file in the project at
+     * [projectRootPath]. Nothing changes when the block is missing, the text is not found, or it matches
+     * more than once.
+     */
+    suspend fun applyFixPatch(projectRootPath: String, suggestionText: String): UiFixPatchResult =
+        UiFixPatchResult(applied = false, message = "Applying a fix is not supported by this backend")
 
     /**
      * Read the APK at [apkPath] — package, version, permissions in plain words, size breakdown, and the

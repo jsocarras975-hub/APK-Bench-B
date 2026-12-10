@@ -28,6 +28,7 @@ import dev.ide.preview.impl.RealViewRuntime
  */
 internal val PROGRAM_INTERPRETER = ServiceKey<ProgramInterpreter>("platform.programInterpreter")
 internal val APK_INSTALLER = ServiceKey<ApkInstaller>("platform.apkInstaller")
+internal val CRASH_WATCHER = ServiceKey<CrashWatcher>("platform.crashWatcher")
 internal val APP_LOG_CHANNEL = ServiceKey<AppLogChannel>("platform.appLogChannel")
 internal val CUSTOM_VIEW_RUNTIME = ServiceKey<CustomViewRuntime>("platform.customViewRuntime")
 internal val KOTLIN_PLUGIN_LOADER = ServiceKey<KotlinPluginLoader>("platform.kotlinPluginLoader")

@@ -227,6 +227,8 @@ data class UiOneTapBuild(
     val installsApp: Boolean = false,
     val notes: List<String> = emptyList(),
     val choices: List<UiArchiveProject> = emptyList(),
+    /** The build variants this project offers, when more than one and none was chosen yet. */
+    val variants: List<UiBuildVariant> = emptyList(),
     val error: String? = null,
     /** True when a release build stopped because no signing key exists yet — route to keystore create. */
     val needsKeystore: Boolean = false,
@@ -236,11 +238,80 @@ data class UiOneTapBuild(
     val isBundle: Boolean = false,
 )
 
+/** The result of opening an APK as a project: the decoded project, or the reason it could not be decoded. */
+data class UiApkDecode(
+    val projectName: String = "",
+    val projectRootPath: String = "",
+    val packageName: String? = null,
+    val decodedXml: List<String> = emptyList(),
+    val valuesFiles: List<String> = emptyList(),
+    val copied: List<String> = emptyList(),
+    val notes: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+/** The result of rebuilding a decoded-APK project into an installable APK. */
+data class UiDecodedRebuild(
+    val apkPath: String = "",
+    val projectRootPath: String = "",
+    val log: List<String> = emptyList(),
+    val error: String? = null,
+)
+
+/** The result of applying an AI suggestion's fix to a project file. */
+data class UiFixPatchResult(
+    val applied: Boolean,
+    val file: String = "",
+    val line: Int = -1,
+    val message: String = "",
+)
+
+/** One build variant the picker offers: its id (`freeDebug`) and its plain label ("free · Debug"). */
+data class UiBuildVariant(val id: String, val label: String)
+
 /** One finding from the pre-flight check of an extracted project, in plain words. */
 data class UiPreflightIssue(
     /** True when the finding stops the build unless the user chooses "Build anyway". */
     val blocking: Boolean,
     val message: String,
+)
+
+/** One app being watched for crashes, as the "My APKs" list shows it. */
+data class UiWatchedApp(
+    val packageName: String,
+    val apkPath: String,
+    val projectRootPath: String,
+    val lastSeenMs: Long,
+)
+
+/** One stack-trace frame, with the project file it points at when one was found. */
+data class UiMappedFrame(
+    val className: String,
+    val method: String,
+    val file: String,
+    val line: Int,
+    val projectPath: String?,
+)
+
+/** A crash report for a watched app. */
+data class UiCrashReport(
+    val packageName: String,
+    val processName: String,
+    val timestampMs: Long,
+    /** The crash date as the user reads it ("10 Dec 2026"). */
+    val dateText: String,
+    val reasonText: String,
+    val description: String?,
+    /** False when the OS would not hand over the trace: the report then has no frames, and says so. */
+    val traceAvailable: Boolean,
+    val trace: String?,
+    val frames: List<UiMappedFrame>,
+)
+
+/** What a crash check found: a report, or the plain-language reason there is none to show. */
+data class UiCrashCheck(
+    val report: UiCrashReport? = null,
+    val unavailable: String? = null,
 )
 
 /** One APK a one-tap build produced, as the "My APKs" list shows it. */
@@ -813,6 +884,17 @@ data class UiDependencyNode(
     val exclusions: List<String> = emptyList(),
     /** Build-variant config this declaration is scoped to (e.g. `debug`); null = shared (all variants). */
     val variant: String? = null,
+)
+
+/** One outdated declared library and the version one tap updates it to. */
+data class UiDependencyUpdate(
+    val coordinate: String,
+    val group: String,
+    val name: String,
+    val currentVersion: String,
+    val latestVersion: String,
+    val scope: String,
+    val exclusions: List<String> = emptyList(),
 )
 
 /** A resolved version clash: [artifact] (`group:name`) was requested at [requested]; [chosen] won. */

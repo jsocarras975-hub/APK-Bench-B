@@ -2,13 +2,16 @@ package dev.ide.android.support
 
 import dev.ide.android.support.templates.AndroidAppTemplate
 import dev.ide.android.support.templates.AndroidLibraryTemplate
+import dev.ide.android.support.templates.ComposeHiltRoomAppTemplate
 import dev.ide.android.support.templates.FileEncrypterAppTemplate
 import dev.ide.android.support.templates.FileToolsAppTemplate
 import dev.ide.android.support.templates.Game2048SampleTemplate
+import dev.ide.android.support.templates.N3xUsStarterAppTemplate
 import dev.ide.android.support.templates.PasswordManagerAppTemplate
 import dev.ide.android.support.templates.JetpackComposeAppTemplate
 import dev.ide.android.support.templates.MaterialYouAppTemplate
 import dev.ide.android.support.templates.MemoryMatchSampleTemplate
+import dev.ide.android.support.templates.SimpleGameAppTemplate
 import dev.ide.android.support.templates.SnakeSampleTemplate
 import dev.ide.android.support.templates.TicTacToeSampleTemplate
 import dev.ide.android.support.tools.SharedDexClasspath
@@ -49,6 +52,11 @@ object AndroidSupport {
         templates.register(FileEncrypterAppTemplate, PLUGIN)
         templates.register(PasswordManagerAppTemplate, PLUGIN)
         templates.register(FileToolsAppTemplate, PLUGIN)
+        // Phase 7 starters: Compose + Hilt + Room (the AegisCall shape), a simple game, and the
+        // N3xUs studio starter — same pattern, Compose where the UI needs it.
+        templates.register(ComposeHiltRoomAppTemplate, PLUGIN)
+        templates.register(SimpleGameAppTemplate, PLUGIN)
+        templates.register(N3xUsStarterAppTemplate, PLUGIN)
     }
 
     /** Contribute the Jetpack Compose sample games (Snake, Tic-Tac-Toe, Memory Match, 2048) as sample projects. */

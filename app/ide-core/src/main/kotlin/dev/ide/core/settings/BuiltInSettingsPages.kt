@@ -181,6 +181,10 @@ object BuiltInSettingsPages {
     const val BACKUP_ENCRYPTED = "backupEncrypted"
     const val RESTORE_ENCRYPTED = "restoreEncrypted"
 
+    /** The "App updates" page: check the repo's releases for a newer APK Bench-B. */
+    const val APP_UPDATES = "appUpdates"
+    const val CHECK_UPDATE = "checkUpdate"
+
     /** The conflict-policy choice values (mirror `dev.ide.deps.ConflictPolicy`). */
     const val CONFLICT_NEWEST = "newest"
     const val CONFLICT_PINNED = "pinned"
@@ -196,7 +200,7 @@ object BuiltInSettingsPages {
         returnReminders: Boolean = false,
     ): List<SettingsPage> = listOfNotNull(
         appearance, editor, completion, analysis, preview, build, buildRuntime,
-        privacy(analyticsAvailable, returnReminders), backupRestore,
+        privacy(analyticsAvailable, returnReminders), backupRestore, appUpdates,
     )
 
     private val appearance = page(APPEARANCE, "Appearance", "moon", 0) {
@@ -515,6 +519,24 @@ object BuiltInSettingsPages {
                 "Pick an encrypted backup file (.benchb) and type its passphrase. Projects and signing keys " +
                     "that already exist are left untouched.",
                 buttonLabel = "Restore",
+            ),
+        )
+    }
+
+    /**
+     * "App updates": check the repository's GitHub releases for a newer APK Bench-B. Check-only until
+     * the user taps Download & install in the result — nothing is downloaded by checking, and the
+     * install itself goes through the system's installer. Handled by the Settings screen (the check
+     * result dialog + the installer), like the backup flows, rather than the backend action path.
+     */
+    private val appUpdates = page(APP_UPDATES, "App updates", "download", 56) {
+        listOf(
+            SettingControl.Action(
+                CHECK_UPDATE, "Check for updates",
+                "Look on GitHub for a newer APK Bench-B release. This build is v1.0.1; a newer release " +
+                    "with an APK attached can be downloaded and installed from here. Nothing is downloaded " +
+                    "just by checking.",
+                buttonLabel = "Check",
             ),
         )
     }

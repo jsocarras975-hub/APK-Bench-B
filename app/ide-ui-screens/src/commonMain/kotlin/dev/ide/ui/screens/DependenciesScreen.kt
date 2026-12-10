@@ -196,6 +196,11 @@ import dev.ide.ui.generated.resources.dep_tree
 import dev.ide.ui.generated.resources.dep_type_to_search
 import dev.ide.ui.generated.resources.dep_unresolved
 import dev.ide.ui.generated.resources.dep_unresolved_count
+import dev.ide.ui.generated.resources.dep_update
+import dev.ide.ui.generated.resources.dep_updates_checking
+import dev.ide.ui.generated.resources.dep_updates_hint
+import dev.ide.ui.generated.resources.dep_updates_none
+import dev.ide.ui.generated.resources.dep_updates_title
 import dev.ide.ui.generated.resources.dep_variant
 import dev.ide.ui.generated.resources.dep_variant_only_tooltip
 import dev.ide.ui.generated.resources.dep_version_conflict
@@ -258,7 +263,7 @@ fun DependenciesPane(
         Column(Modifier.fillMaxSize()) {
             DepPaneToolbar(
                 state.tab, state::selectTab, state.resolvedView, state::selectResolvedView,
-                state::openAdd, state::openRepositories, state::retryResolution,
+                state::openAdd, state::openRepositories, state::retryResolution, state::checkUpdates,
                 resolving, resolveState.message, compact = !expanded,
             )
             Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
@@ -315,6 +320,11 @@ fun DependenciesPane(
             )
         }
 
+        // ---- dependency updates ----
+        if (state.updatesOpen) {
+            UpdatesDialog(state = state, expanded = expanded, onDismiss = state::closeUpdates)
+        }
+
         // ---- toast ----
         ToastHost(state.toast, Modifier.align(Alignment.BottomCenter))
     }
@@ -340,6 +350,7 @@ private fun DepPaneToolbar(
     onAdd: () -> Unit,
     onRepos: () -> Unit,
     onResolve: () -> Unit,
+    onCheckUpdates: () -> Unit,
     resolving: Boolean,
     resolveMessage: String,
     compact: Boolean,
@@ -359,6 +370,9 @@ private fun DepPaneToolbar(
         // Force a fresh resolve of the declared deps — clears the reconcile marker so resolver changes
         // (e.g. new variant/constraint handling) actually re-apply to a project whose deps are unchanged.
         IconButtonCa(CaIcons.refresh, stringResource(Res.string.dep_re_resolve), onClick = { if (!resolving) onResolve() })
+        // Which declared libraries have a newer version: one tap per row updates it.
+        if (compact) IconButtonCa(CaIcons.download, stringResource(Res.string.dep_updates_title), onClick = onCheckUpdates)
+        else UpdatesButton(onCheckUpdates)
         // Labelled where there is room: it is a rare action, and an icon alone does not say "where libraries
         // come from".
         if (compact) IconButtonCa(CaIcons.repository, stringResource(Res.string.dep_repositories), onClick = onRepos)
@@ -368,6 +382,18 @@ private fun DepPaneToolbar(
 }
 
 // ---- repositories manager -----------------------------------------------------------------------
+
+/** The toolbar's way into the dependency-updates list on a wide pane: the icon with its name beside it. */
+@Composable
+private fun UpdatesButton(onClick: () -> Unit) {
+    Row(
+        Modifier.height(38.dp).clip(MaterialTheme.shapes.small).clickable(onClick = onClick).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(CaIcons.download, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(Res.string.dep_updates_title), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+    }
+}
 
 /** The toolbar's way into the Repositories manager on a wide pane: the icon with its name beside it. */
 @Composable
@@ -1369,6 +1395,58 @@ private fun EditDependencySheet(
     }
     if (expanded) DropdownOverlay(visible = true, onDismiss = onDismiss, topPadding = 80.dp) { card() }
     else BottomSheet(visible = true, onDismiss = onDismiss, heightFraction = 0.9f) { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { card() } }
+}
+
+/** The dependency-updates list: outdated declared libraries, one tap per row to update it. */
+@Composable
+private fun UpdatesDialog(state: DependenciesPaneState, expanded: Boolean, onDismiss: () -> Unit) {
+    val card: @Composable () -> Unit = {
+        Column(
+            Modifier.padding(horizontal = if (expanded) 12.dp else 0.dp).widthIn(max = 540.dp).fillMaxWidth()
+                .then(if (expanded) Modifier.background(Ide.colors.glassThick, RoundedCornerShape(Ca.radius.xl)).border(1.dp, Ide.colors.glassEdge, RoundedCornerShape(Ca.radius.xl)) else Modifier)
+                .padding(if (expanded) 20.dp else 4.dp),
+        ) {
+            Text(stringResource(Res.string.dep_updates_title), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(4.dp))
+            Text(stringResource(Res.string.dep_updates_hint), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Spacer(Modifier.height(12.dp))
+            when {
+                state.checkingUpdates -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
+                    Text(stringResource(Res.string.dep_updates_checking), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                }
+                state.updates.isNullOrEmpty() -> Text(
+                    stringResource(Res.string.dep_updates_none),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
+                )
+                else -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (update in state.updates.orEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${update.group}:${update.name}", color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    "${update.currentVersion} → ${update.latestVersion}",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            if (update.coordinate in state.updating) {
+                                CircularProgressIndicator(Modifier.size(20.dp), color = MaterialTheme.colorScheme.primary, strokeWidth = 2.dp)
+                            } else {
+                                DialogButton(stringResource(Res.string.dep_update), destructive = false, onClick = { state.applyUpdate(update) })
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Spacer(Modifier.weight(1f))
+                DialogButton(stringResource(Res.string.cancel), destructive = false, onClick = onDismiss)
+            }
+        }
+    }
+    if (expanded) DropdownOverlay(visible = true, onDismiss = onDismiss, topPadding = 80.dp) { card() }
+    else BottomSheet(visible = true, onDismiss = onDismiss, heightFraction = 0.7f) { Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { card() } }
 }
 
 /** A small section header inside the edit sheet. */

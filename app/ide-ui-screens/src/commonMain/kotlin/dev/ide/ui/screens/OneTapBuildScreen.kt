@@ -16,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -35,13 +36,24 @@ import androidx.compose.ui.unit.dp
 import dev.ide.ui.backend.FileActions
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.RunStatus
+import dev.ide.ui.backend.UiApkDecode
+import dev.ide.ui.backend.UiDecodedRebuild
 import dev.ide.ui.backend.UiOneTapBuild
 import dev.ide.ui.backend.UiPreflightIssue
 import dev.ide.ui.backend.UiSeverity
+import dev.ide.ui.components.CaSwitch
 import dev.ide.ui.components.CircularProgressIndicator
 import dev.ide.ui.components.IconButtonCa
 import dev.ide.ui.components.PrimaryActionButton
 import dev.ide.ui.generated.resources.Res
+import kotlinx.coroutines.delay
+import dev.ide.ui.generated.resources.one_tap_apk_decoded_summary
+import dev.ide.ui.generated.resources.one_tap_apk_decoded_title
+import dev.ide.ui.generated.resources.one_tap_apk_hint
+import dev.ide.ui.generated.resources.one_tap_apk_package
+import dev.ide.ui.generated.resources.one_tap_apk_rebuild
+import dev.ide.ui.generated.resources.one_tap_apk_rebuilt_title
+import dev.ide.ui.generated.resources.one_tap_apk_working
 import dev.ide.ui.generated.resources.one_tap_back
 import dev.ide.ui.generated.resources.one_tap_build_failed
 import dev.ide.ui.generated.resources.one_tap_build_stopped
@@ -49,6 +61,14 @@ import dev.ide.ui.generated.resources.one_tap_build_subtitle
 import dev.ide.ui.generated.resources.one_tap_build_title
 import dev.ide.ui.generated.resources.one_tap_bundle_hint
 import dev.ide.ui.generated.resources.one_tap_bundle_note
+import dev.ide.ui.generated.resources.one_tap_cloud_hint
+import dev.ide.ui.generated.resources.one_tap_cloud_path
+import dev.ide.ui.generated.resources.one_tap_cloud_ref
+import dev.ide.ui.generated.resources.one_tap_cloud_repo
+import dev.ide.ui.generated.resources.one_tap_cloud_send
+import dev.ide.ui.generated.resources.one_tap_cloud_sending
+import dev.ide.ui.generated.resources.one_tap_cloud_task
+import dev.ide.ui.generated.resources.one_tap_cloud_title
 import dev.ide.ui.generated.resources.one_tap_built_no_install
 import dev.ide.ui.generated.resources.one_tap_done
 import dev.ide.ui.generated.resources.one_tap_hide_log
@@ -58,6 +78,7 @@ import dev.ide.ui.generated.resources.one_tap_no_picker
 import dev.ide.ui.generated.resources.one_tap_notes_intro
 import dev.ide.ui.generated.resources.one_tap_notes_title
 import dev.ide.ui.generated.resources.one_tap_open_project
+import dev.ide.ui.generated.resources.one_tap_pick_apk
 import dev.ide.ui.generated.resources.one_tap_pick_bundle
 import dev.ide.ui.generated.resources.one_tap_pick_debug
 import dev.ide.ui.generated.resources.one_tap_pick_folder
@@ -124,6 +145,8 @@ fun OneTapBuildScreen(
     var releaseBuild by remember { mutableStateOf(false) }
     /** Whether the run in progress (or the last one) builds an app bundle (`.aab`) instead of an APK. */
     var bundleBuild by remember { mutableStateOf(false) }
+    /** Whether the run in progress (or the last one) builds one small APK per phone type instead of one fat APK. */
+    var splitsBuild by remember { mutableStateOf(false) }
     /** Whether the run in progress (or the last one) started from a folder rather than a zip. */
     var folderBuild by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<UiOneTapBuild?>(null) }
@@ -146,6 +169,30 @@ fun OneTapBuildScreen(
     var qrText by remember { mutableStateOf<String?>(null) }
     /** A project folder picked to build (null = none picked yet). */
     var pickedFolderPath by remember { mutableStateOf<String?>(null) }
+    /** The decode result of an APK opened as a project (null = this run was not a decode). */
+    var decodeResult by remember { mutableStateOf<UiApkDecode?>(null) }
+    /** The rebuild result of a decoded-APK project (null = this run was not a rebuild). */
+    var rebuildResult by remember { mutableStateOf<UiDecodedRebuild?>(null) }
+    /** True while a decode or a decoded rebuild is running (the step rows do not apply to them). */
+    var apkWorking by remember { mutableStateOf(false) }
+    /** The GitHub repository to build in the cloud, as owner/name (prefilled from the project's remote). */
+    var cloudRepo by remember { mutableStateOf("") }
+    /** Branch, Gradle task, and project folder inside the repo for the cloud build. */
+    var cloudRef by remember { mutableStateOf("main") }
+    var cloudTask by remember { mutableStateOf(":app:assembleDebug") }
+    var cloudPath by remember { mutableStateOf("") }
+    /** The cloud-build run being watched, or null when none is in flight. */
+    var cloudRunId by remember { mutableStateOf<Long?>(null) }
+    /** The project the finished cloud APK lands in (captured when the build is sent). */
+    var cloudProjectRoot by remember { mutableStateOf("") }
+    var cloudProjectName by remember { mutableStateOf("") }
+    var cloudSending by remember { mutableStateOf(false) }
+    var cloudPolling by remember { mutableStateOf(false) }
+    var cloudStatus by remember { mutableStateOf("") }
+    var cloudError by remember { mutableStateOf<String?>(null) }
+    var cloudApks by remember { mutableStateOf<List<String>>(emptyList()) }
+    /** True once the cloud repository has been prefilled from the project's remote. */
+    var cloudPrefilled by remember { mutableStateOf(false) }
 
     // The build runs asynchronously once started; its end arrives here through the build state.
     LaunchedEffect(build.status, phase) {
@@ -178,12 +225,58 @@ fun OneTapBuildScreen(
     val installed = build.log.any { it.message.startsWith("Installed ") }
     val started = result?.taskId?.isNotEmpty() == true
 
+    // Prefill the cloud-build repository from the project's GitHub remote, once.
+    LaunchedEffect(Unit) {
+        if (cloudPrefilled) return@LaunchedEffect
+        cloudPrefilled = true
+        val remote = runCatching {
+            backend.vcs.remotes().firstOrNull { it.url.contains("github.com", ignoreCase = true) }?.url
+        }.getOrNull()
+        val slug = remote?.let { parseGitHubSlug(it) }
+        if (slug != null && cloudRepo.isBlank()) cloudRepo = slug
+    }
+
+    // While a cloud build runs, ask GitHub how it is doing every 20 seconds; when it finishes,
+    // download the APK into the project (or say plainly that it failed).
+    LaunchedEffect(cloudRunId, cloudPolling) {
+        val runId = cloudRunId
+        if (runId == null || !cloudPolling) return@LaunchedEffect
+        while (true) {
+            delay(20_000)
+            val run = runCatching { backend.vcs.cloudBuildRuns().firstOrNull { it.id == runId } }.getOrNull()
+                ?: continue
+            cloudStatus = when {
+                run.finished && run.succeeded -> "Cloud build finished — downloading the APK…"
+                run.finished -> "Cloud build ${run.conclusion ?: "failed"}."
+                else -> "Cloud build ${run.status}…"
+            }
+            if (!run.finished) continue
+            cloudPolling = false
+            if (run.succeeded) {
+                val download = backend.vcs.downloadCloudBuildApks(runId, cloudProjectRoot, cloudProjectName)
+                if (download.error != null) {
+                    cloudError = download.error
+                } else {
+                    cloudApks = download.apkPaths
+                    builtApkPath = download.apkPaths.firstOrNull()
+                    savedToLibrary = download.apkPaths.isNotEmpty()
+                    cloudStatus = "Cloud build finished — the APK is in My APKs."
+                    phase = OneTapPhase.Done
+                }
+            } else {
+                cloudError = "The cloud build ${run.conclusion ?: "did not finish"}. Open the run on GitHub to see why."
+            }
+            break
+        }
+    }
+
     fun startBuild(
         archivePath: String,
         chosenRelativePath: String? = null,
         release: Boolean = false,
         bundle: Boolean = false,
         skipPreflight: Boolean = false,
+        variant: String? = null,
     ) {
         pickedPath = archivePath
         releaseBuild = release
@@ -205,11 +298,14 @@ fun OneTapBuildScreen(
                 release = release,
                 bundle = bundle,
                 skipPreflight = skipPreflight,
+                variant = variant,
+                splits = splitsBuild,
             )
             result = r
             preflightIssues = r.preflight
             when {
                 r.choices.isNotEmpty() -> phase = OneTapPhase.Idle
+                r.variants.isNotEmpty() -> phase = OneTapPhase.Idle
                 r.error != null -> {
                     errorText = r.error
                     // The pre-flight check stopped this build before anything was imported: stay on the
@@ -232,6 +328,7 @@ fun OneTapBuildScreen(
         release: Boolean = false,
         bundle: Boolean = false,
         skipPreflight: Boolean = false,
+        variant: String? = null,
     ) {
         pickedPath = folderPath
         releaseBuild = release
@@ -252,10 +349,13 @@ fun OneTapBuildScreen(
                 release = release,
                 bundle = bundle,
                 skipPreflight = skipPreflight,
+                variant = variant,
+                splits = splitsBuild,
             )
             result = r
             preflightIssues = r.preflight
             when {
+                r.variants.isNotEmpty() -> phase = OneTapPhase.Idle
                 r.error != null -> {
                     errorText = r.error
                     preflightBlocked = r.preflight.any { it.blocking }
@@ -266,6 +366,37 @@ fun OneTapBuildScreen(
                     phase = OneTapPhase.Failed
                 }
                 else -> phase = OneTapPhase.Building
+            }
+        }
+    }
+
+    /** Send the project to GitHub Actions to build in the cloud, and watch the run for its APK. */
+    fun sendCloudBuild() {
+        val root = result?.projectRootPath?.takeIf { it.isNotBlank() } ?: return
+        if (cloudRepo.isBlank()) {
+            cloudError = "Type the repository first, as owner/name."
+            return
+        }
+        cloudError = null
+        cloudApks = emptyList()
+        cloudStatus = "Sending the build to the cloud…"
+        cloudSending = true
+        cloudProjectRoot = root
+        cloudProjectName = result?.projectName ?: ""
+        scope.launch {
+            try {
+                val runId = backend.vcs.dispatchCloudBuild(cloudRepo, cloudRef, cloudTask, cloudPath)
+                cloudSending = false
+                if (runId == null) {
+                    cloudError = "GitHub hasn't shown the run yet — try again in a moment."
+                    return@launch
+                }
+                cloudRunId = runId
+                cloudPolling = true
+                cloudStatus = "Cloud build queued…"
+            } catch (e: Exception) {
+                cloudSending = false
+                cloudError = e.message ?: "The cloud build could not be sent."
             }
         }
     }
@@ -295,6 +426,70 @@ fun OneTapBuildScreen(
         }
     }
 
+    /** Open an APK as a project: decode it into an editable project and open it. */
+    fun pickApk() {
+        if (!fileActions.canPickFile) {
+            noPicker = true
+            phase = OneTapPhase.Failed
+            return
+        }
+        fileActions.pickFile(listOf("apk")) { path ->
+            if (path.isNullOrBlank()) return@pickFile
+            startDecode(path)
+        }
+    }
+
+    fun startDecode(apkPath: String) {
+        pickedPath = apkPath
+        errorText = null
+        noPicker = false
+        decodeResult = null
+        rebuildResult = null
+        savedToLibrary = false
+        builtApkPath = null
+        qrText = null
+        apkWorking = true
+        phase = OneTapPhase.Working
+        scope.launch {
+            val r = backend.projects.decodeApkToProject(apkPath)
+            decodeResult = r
+            apkWorking = false
+            when {
+                r.error != null -> {
+                    errorText = r.error
+                    phase = OneTapPhase.Failed
+                }
+                else -> phase = OneTapPhase.Done
+            }
+        }
+    }
+
+    /** Rebuild a decoded-APK project (the one this screen just decoded) into an installable APK. */
+    fun startDecodedRebuild(rootPath: String) {
+        errorText = null
+        rebuildResult = null
+        builtApkPath = null
+        qrText = null
+        apkWorking = true
+        phase = OneTapPhase.Working
+        scope.launch {
+            val r = backend.projects.rebuildDecodedApk(rootPath)
+            rebuildResult = r
+            apkWorking = false
+            when {
+                r.error != null -> {
+                    errorText = r.error
+                    phase = OneTapPhase.Failed
+                }
+                else -> {
+                    builtApkPath = r.apkPath
+                    savedToLibrary = true
+                    phase = OneTapPhase.Done
+                }
+            }
+        }
+    }
+
     /** Show the QR code for the built file: the local link only works on this phone. */
     fun showQrFor(path: String) {
         val shareUri = fileActions.shareUri ?: return
@@ -308,6 +503,9 @@ fun OneTapBuildScreen(
         bundleBuild = false
         folderBuild = false
         result = null
+        decodeResult = null
+        rebuildResult = null
+        apkWorking = false
         errorText = null
         noPicker = false
         showLog = false
@@ -319,6 +517,14 @@ fun OneTapBuildScreen(
         builtApkPath = null
         qrText = null
         pickedFolderPath = null
+        cloudRunId = null
+        cloudProjectRoot = ""
+        cloudProjectName = ""
+        cloudSending = false
+        cloudPolling = false
+        cloudStatus = ""
+        cloudError = null
+        cloudApks = emptyList()
     }
 
     Column(
@@ -339,7 +545,7 @@ fun OneTapBuildScreen(
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
-        if (phase == OneTapPhase.Idle && result?.choices.isNullOrEmpty()) {
+        if (phase == OneTapPhase.Idle && result?.choices.isNullOrEmpty() && result?.variants.isNullOrEmpty()) {
             Spacer(Modifier.size(8.dp))
             PrimaryActionButton(
                 label = stringResource(Res.string.one_tap_pick_zip),
@@ -361,9 +567,29 @@ fun OneTapBuildScreen(
                 stringResource(Res.string.one_tap_bundle_hint),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
             )
+            // One small APK per phone type instead of one big APK that works everywhere.
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(Res.string.one_tap_splits),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                CaSwitch(splitsBuild) { splitsBuild = it }
+            }
+            Text(
+                stringResource(Res.string.one_tap_splits_hint),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+            )
             OutlinedButton(onClick = { pickFolder() }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(Res.string.one_tap_pick_folder))
             }
+            OutlinedButton(onClick = { pickApk() }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(Res.string.one_tap_pick_apk))
+            }
+            Text(
+                stringResource(Res.string.one_tap_apk_hint),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+            )
             // A folder was picked: offer the same three builds for it (debug, release, bundle).
             pickedFolderPath?.let { folder ->
                 Text(
@@ -388,7 +614,9 @@ fun OneTapBuildScreen(
             }
         }
 
-        if (phase == OneTapPhase.Working || phase == OneTapPhase.Building || phase == OneTapPhase.Done || (phase == OneTapPhase.Failed && started)) {
+        // The unzip/import/build/install steps belong to the zip and folder chains; a decode or a decoded
+        // rebuild has its own working state below instead.
+        if ((phase == OneTapPhase.Working || phase == OneTapPhase.Building || phase == OneTapPhase.Done || (phase == OneTapPhase.Failed && started)) && !apkWorking && decodeResult == null && rebuildResult == null) {
             val buildDone = phase == OneTapPhase.Done || (phase == OneTapPhase.Failed && started)
             StepRow(
                 label = stringResource(Res.string.one_tap_step_unzip),
@@ -428,6 +656,18 @@ fun OneTapBuildScreen(
             }
         }
 
+        // A decode or a decoded rebuild in progress: one spinner and one line, no zip-chain steps.
+        if (phase == OneTapPhase.Working && apkWorking) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(Modifier.size(20.dp))
+                Text(
+                    stringResource(Res.string.one_tap_apk_working),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                )
+            }
+        }
+
         // Import notes, in plain words: what the importer could not fully read. Shown whenever the import
         // produced any, whatever the build did afterwards.
         val notes = result?.notes.orEmpty()
@@ -455,22 +695,63 @@ fun OneTapBuildScreen(
 
         if (phase == OneTapPhase.Done) {
             val r = result
-            Text(
-                when {
-                    r?.isBundle == true -> stringResource(Res.string.one_tap_bundle_note)
-                    installed -> stringResource(Res.string.one_tap_installed)
-                    r?.installsApp == true -> stringResource(Res.string.one_tap_install_prompt)
-                    else -> stringResource(Res.string.one_tap_built_no_install)
-                },
-                style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            // The build's libraries are now cached, so a rebuild of the same project usually works
-            // offline — but a library that isn't cached yet still needs internet; the note says so.
-            Text(
-                stringResource(Res.string.preflight_cached_note),
-                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            val decoded = decodeResult
+            if (decoded != null) {
+                // An APK just opened as a project: what the decode produced, and the rebuild for it.
+                Text(
+                    stringResource(Res.string.one_tap_apk_decoded_title),
+                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    stringResource(
+                        Res.string.one_tap_apk_decoded_summary,
+                        decoded.decodedXml.size, decoded.valuesFiles.size, decoded.copied.size,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                decoded.packageName?.let { pkg ->
+                    Text(
+                        stringResource(Res.string.one_tap_apk_package, pkg),
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                for (note in decoded.notes) {
+                    Text("• $note", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                val rebuilt = rebuildResult
+                if (rebuilt == null) {
+                    Button(onClick = { startDecodedRebuild(decoded.projectRootPath) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(Res.string.one_tap_apk_rebuild))
+                    }
+                } else {
+                    Text(
+                        stringResource(Res.string.one_tap_apk_rebuilt_title),
+                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    for (line in rebuilt.log) {
+                        Text(line, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else {
+                Text(
+                    when {
+                        r?.isBundle == true -> stringResource(Res.string.one_tap_bundle_note)
+                        installed -> stringResource(Res.string.one_tap_installed)
+                        r?.installsApp == true -> stringResource(Res.string.one_tap_install_prompt)
+                        else -> stringResource(Res.string.one_tap_built_no_install)
+                    },
+                    style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                // The build's libraries are now cached, so a rebuild of the same project usually works
+                // offline — but a library that isn't cached yet still needs internet; the note says so.
+                Text(
+                    stringResource(Res.string.preflight_cached_note),
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (savedToLibrary) {
                 Text(
                     stringResource(Res.string.preflight_saved_library),
@@ -526,7 +807,7 @@ fun OneTapBuildScreen(
                     ?: build.log.firstOrNull { it.message.contains("error", ignoreCase = true) }?.message
                     ?: ""
                 PlainErrorCard(explanation) {
-                    AiFixItSection(backend, explanation, rawError)
+                    AiFixItSection(backend, explanation, rawError, projectRootPath = result?.projectRootPath)
                 }
             }
             errorText?.let {
@@ -581,6 +862,95 @@ fun OneTapBuildScreen(
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // The build could not run on this phone: send it to GitHub Actions instead, and bring the
+            // finished APK back into My APKs. The project is already imported, so the APK has a home.
+            if (!result?.projectRootPath.isNullOrBlank()) {
+                Text(
+                    stringResource(Res.string.one_tap_cloud_title),
+                    style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    stringResource(Res.string.one_tap_cloud_hint),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+                )
+                OutlinedTextField(
+                    value = cloudRepo,
+                    onValueChange = { cloudRepo = it },
+                    label = { Text(stringResource(Res.string.one_tap_cloud_repo)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = cloudRef,
+                    onValueChange = { cloudRef = it },
+                    label = { Text(stringResource(Res.string.one_tap_cloud_ref)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = cloudTask,
+                    onValueChange = { cloudTask = it },
+                    label = { Text(stringResource(Res.string.one_tap_cloud_task)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = cloudPath,
+                    onValueChange = { cloudPath = it },
+                    label = { Text(stringResource(Res.string.one_tap_cloud_path)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = ::sendCloudBuild,
+                    enabled = !cloudSending && !cloudPolling,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(if (cloudSending) Res.string.one_tap_cloud_sending else Res.string.one_tap_cloud_send))
+                }
+                if (cloudStatus.isNotBlank()) {
+                    Text(
+                        cloudStatus,
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                cloudError?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+                }
+                for (apk in cloudApks) {
+                    Text(
+                        "• ${apk.substringAfterLast('/')}",
+                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    // The project offers several build variants: ask which one, then run the chain again with it.
+    val variants = result?.variants.orEmpty()
+    if (phase == OneTapPhase.Idle && variants.isNotEmpty()) {
+        Text(
+            stringResource(Res.string.one_tap_variant_title),
+            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            stringResource(Res.string.one_tap_variant_hint),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline,
+        )
+        for (variant in variants) {
+            Button(onClick = {
+                val path = pickedPath ?: return@Button
+                if (folderBuild) startFolderBuild(path, releaseBuild, bundleBuild, variant = variant.id)
+                else startBuild(path, pickedRelativePath, releaseBuild, bundleBuild, variant = variant.id)
+            }, modifier = Modifier.fillMaxWidth()) {
+                Text(variant.label)
+            }
+        }
+        OutlinedButton(onClick = { result = null }, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(Res.string.cancel))
         }
     }
 
@@ -635,4 +1005,17 @@ private fun StepRow(label: String, done: Boolean, active: Boolean) {
             color = if (done || active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline,
         )
     }
+}
+
+/** `owner/name` from a GitHub remote URL, in either form Git accepts, or null. */
+private fun parseGitHubSlug(url: String): String? {
+    val trimmed = url.trim().removeSuffix("/").removeSuffix(".git")
+    val tail = when {
+        "://" in trimmed -> trimmed.substringAfter("://").substringAfter('/')
+        ':' in trimmed -> trimmed.substringAfter(':')
+        else -> return null
+    }
+    val parts = tail.split('/').filter { it.isNotBlank() }
+    if (parts.size < 2) return null
+    return "${parts[parts.size - 2]}/${parts[parts.size - 1]}"
 }

@@ -1,12 +1,14 @@
 package dev.ide.core.backend
 
 import dev.ide.core.BackendContext
+import dev.ide.core.gradle.DependencyUpdates
 import dev.ide.ui.backend.DependencyService
 import dev.ide.ui.backend.DepsResolveState
 import dev.ide.ui.backend.UiAddResult
 import dev.ide.ui.backend.UiArtifactHit
 import dev.ide.ui.backend.UiCachedVersion
 import dev.ide.ui.backend.UiDepModule
+import dev.ide.ui.backend.UiDependencyUpdate
 import dev.ide.ui.backend.UiModuleDeps
 import dev.ide.ui.backend.UiMissingLibrary
 import dev.ide.core.analysis.MissingLibraryScan
@@ -71,6 +73,40 @@ internal class DependencyBackend(private val ctx: BackendContext) : DependencySe
 
     override suspend fun availableVersions(moduleName: String, coordinate: String): List<String> =
         withContext(Dispatchers.IO) { ctx.services.dependencies.availableVersions(moduleName, coordinate) }
+
+    override suspend fun checkDependencyUpdates(moduleName: String): List<UiDependencyUpdate> =
+        withContext(Dispatchers.IO) {
+            val declared = ctx.services.dependencies.moduleDependencies(moduleName)?.declared.orEmpty()
+                .filter { it.declared && it.version.isNotBlank() && !it.local }
+            val published = declared.associate { node ->
+                node.coordinate to runCatching {
+                    ctx.services.dependencies.availableVersions(moduleName, node.coordinate)
+                }.getOrDefault(emptyList())
+            }
+            DependencyUpdates.findUpdates(
+                declared.map {
+                    DependencyUpdates.DeclaredDependency(
+                        coordinate = it.coordinate,
+                        group = it.group,
+                        name = it.name,
+                        version = it.version,
+                        scope = it.scope ?: "implementation",
+                        exclusions = it.exclusions,
+                    )
+                },
+                published,
+            ).map {
+                UiDependencyUpdate(
+                    coordinate = it.coordinate,
+                    group = it.group,
+                    name = it.name,
+                    currentVersion = it.currentVersion,
+                    latestVersion = it.latestVersion,
+                    scope = it.scope,
+                    exclusions = it.exclusions,
+                )
+            }
+        }
 
     override suspend fun missingLibraries(path: String, text: String): List<UiMissingLibrary> =
         withContext(Dispatchers.IO) {

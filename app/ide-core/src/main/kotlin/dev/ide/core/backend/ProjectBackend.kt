@@ -5,6 +5,9 @@ import dev.ide.core.gradle.GradleKmp
 import dev.ide.core.sync.ProjectSyncOutcome
 import dev.ide.android.support.resources.LauncherIcon
 import dev.ide.core.BackendContext
+import dev.ide.core.project.BuiltApkLibrary
+import dev.ide.core.project.BuildVariants
+import dev.ide.core.project.CrashCatcher
 import dev.ide.core.project.ImportableKind
 import dev.ide.core.project.ZipBuildStart
 import dev.ide.core.project.CaprojFormat
@@ -19,17 +22,24 @@ import dev.ide.platform.log.Log
 import dev.ide.platform.storage.StorageUsage
 import dev.ide.ui.backend.ProjectInfo
 import dev.ide.ui.backend.ProjectService
+import dev.ide.ui.backend.UiApkDecode
 import dev.ide.ui.backend.UiApkInfo
 import dev.ide.ui.backend.UiApkPermission
 import dev.ide.ui.backend.UiApkSizePart
 import dev.ide.ui.backend.UiArchiveProject
+import dev.ide.ui.backend.UiBuildVariant
 import dev.ide.ui.backend.UiBuiltApk
 import dev.ide.ui.backend.UiCompatibilityInfo
+import dev.ide.ui.backend.UiCrashCheck
+import dev.ide.ui.backend.UiCrashReport
+import dev.ide.ui.backend.UiDecodedRebuild
 import dev.ide.ui.backend.UiExportModule
 import dev.ide.ui.backend.UiExportOptions
 import dev.ide.ui.backend.UiExportPlan
+import dev.ide.ui.backend.UiFixPatchResult
 import dev.ide.ui.backend.UiGradleExport
 import dev.ide.ui.backend.UiImportPreview
+import dev.ide.ui.backend.UiMappedFrame
 import dev.ide.ui.backend.UiPackagedEntry
 import dev.ide.ui.backend.UiPackagedModule
 import dev.ide.ui.backend.UiProjectArchive
@@ -37,6 +47,7 @@ import dev.ide.ui.backend.UiProjectIcon
 import dev.ide.ui.backend.UiProjectPlugin
 import dev.ide.ui.backend.UiProjectPluginCheck
 import dev.ide.ui.backend.UiProjectPluginState
+import dev.ide.ui.backend.UiWatchedApp
 import dev.ide.ui.backend.UiOneTapBuild
 import dev.ide.ui.backend.UiOpenTab
 import dev.ide.ui.backend.UiPreflightIssue
@@ -490,11 +501,13 @@ internal class ProjectBackend(
         release: Boolean,
         bundle: Boolean,
         skipPreflight: Boolean,
+        variant: String?,
+        splits: Boolean,
     ): UiOneTapBuild {
         val mgr = ctx.manager ?: return UiOneTapBuild(error = "One-tap build is not supported by this backend")
         return withContext(Dispatchers.IO) {
             runCatching {
-                val start = mgr.buildZipToApk(archivePath, chosenRelativePath, release, bundle, skipPreflight)
+                val start = mgr.buildZipToApk(archivePath, chosenRelativePath, release, bundle, skipPreflight, variant, splits)
                 // The import opened the project as an engine; make it the active one, as the picker import
                 // does, so the build state the UI watches follows this project, not the previous one.
                 start.engine?.let { ctx.swapEngine(it) }
@@ -511,16 +524,66 @@ internal class ProjectBackend(
         release: Boolean,
         bundle: Boolean,
         skipPreflight: Boolean,
+        variant: String?,
+        splits: Boolean,
     ): UiOneTapBuild {
         val mgr = ctx.manager ?: return UiOneTapBuild(error = "One-tap build is not supported by this backend")
         return withContext(Dispatchers.IO) {
             runCatching {
-                val start = mgr.buildFolderToApk(folderPath, release, bundle, skipPreflight)
+                val start = mgr.buildFolderToApk(folderPath, release, bundle, skipPreflight, variant, splits)
                 start.engine?.let { ctx.swapEngine(it) }
                 start.toUi()
             }.getOrElse { e ->
                 log.error("One-tap folder build failed for $folderPath", e)
                 UiOneTapBuild(error = e.message ?: "One-tap build failed")
+            }
+        }
+    }
+
+    override suspend fun decodeApkToProject(apkPath: String): UiApkDecode {
+        val mgr = ctx.manager ?: return UiApkDecode(error = "Opening an APK as a project is not supported by this backend")
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val start = mgr.decodeApkToProject(apkPath)
+                // The decode opened the project as an engine; make it the active one, as the picker import
+                // does, so the editor that opens next shows this project, not the previous one.
+                start.engine?.let { ctx.swapEngine(it) }
+                UiApkDecode(
+                    projectName = start.projectName,
+                    projectRootPath = start.projectRootPath,
+                    packageName = start.packageName,
+                    decodedXml = start.decodedXml,
+                    valuesFiles = start.valuesFiles,
+                    copied = start.copied,
+                    notes = start.notes,
+                    error = start.error,
+                )
+            }.getOrElse { e ->
+                log.error("Decoding APK failed for $apkPath", e)
+                UiApkDecode(error = e.message ?: "Couldn't open that APK as a project")
+            }
+        }
+    }
+
+    override suspend fun isDecodedProject(rootPath: String): Boolean {
+        val mgr = ctx.manager ?: return false
+        return withContext(Dispatchers.IO) { runCatching { mgr.isDecodedProject(rootPath) }.getOrDefault(false) }
+    }
+
+    override suspend fun rebuildDecodedApk(projectRootPath: String): UiDecodedRebuild {
+        val mgr = ctx.manager ?: return UiDecodedRebuild(error = "Rebuilding a decoded APK is not supported by this backend")
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val start = mgr.rebuildDecodedApk(projectRootPath)
+                UiDecodedRebuild(
+                    apkPath = start.apkPath,
+                    projectRootPath = start.projectRootPath,
+                    log = start.log,
+                    error = start.error,
+                )
+            }.getOrElse { e ->
+                log.error("Decoded rebuild failed for $projectRootPath", e)
+                UiDecodedRebuild(projectRootPath = projectRootPath, error = e.message ?: "Rebuild failed")
             }
         }
     }
@@ -534,6 +597,7 @@ internal class ProjectBackend(
         isBundle = isBundle,
         notes = notes,
         choices = choices.map { UiArchiveProject(it.path.toString(), it.relativePath, it.kind.toUi()) },
+        variants = variants.map { UiBuildVariant(it, BuildVariants.labelFor(it)) },
         error = error,
         needsKeystore = needsKeystore,
         preflight = preflight.map { UiPreflightIssue(it.blocking, it.message) },
@@ -556,6 +620,73 @@ internal class ProjectBackend(
     override suspend fun removeBuiltApk(path: String): Boolean {
         val mgr = ctx.manager ?: return false
         return withContext(Dispatchers.IO) { mgr.removeBuiltApk(path) }
+    }
+
+    // ---- crash catcher ("Watch this app") ----
+
+    override suspend fun watchApp(apkPath: String): String? {
+        val mgr = ctx.manager ?: return null
+        return withContext(Dispatchers.IO) { runCatching { mgr.watchApp(apkPath) }.getOrNull() }
+    }
+
+    override suspend fun unwatchApp(packageName: String): Boolean {
+        val mgr = ctx.manager ?: return false
+        return withContext(Dispatchers.IO) { runCatching { mgr.unwatchApp(packageName) }.getOrDefault(false) }
+    }
+
+    override suspend fun watchedApps(): List<UiWatchedApp> {
+        val mgr = ctx.manager ?: return emptyList()
+        return withContext(Dispatchers.IO) {
+            mgr.watchedApps().map { UiWatchedApp(it.packageName, it.apkPath, it.projectRootPath, it.lastSeenMs) }
+        }
+    }
+
+    override suspend fun checkWatchedCrashes(packageName: String): UiCrashCheck {
+        val mgr = ctx.manager ?: return UiCrashCheck(unavailable = "Crash watching isn't available on this device.")
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val check = mgr.checkWatchedCrashes(packageName)
+                UiCrashCheck(report = check.report?.toUi(), unavailable = check.unavailable)
+            }.getOrElse { e ->
+                log.error("Crash check failed for $packageName", e)
+                UiCrashCheck(unavailable = e.message ?: "Couldn't check for crashes")
+            }
+        }
+    }
+
+    private fun CrashCatcher.CrashReport.toUi() = UiCrashReport(
+        packageName = packageName,
+        processName = processName,
+        timestampMs = timestampMs,
+        dateText = BuiltApkLibrary.dateText(timestampMs),
+        reasonText = reasonText,
+        description = description,
+        traceAvailable = traceAvailable,
+        trace = trace,
+        frames = frames.map { UiMappedFrame(it.className, it.method, it.file, it.line, it.projectPath) },
+    )
+
+    // ---- AI Fix-it that applies the fix ----
+
+    override suspend fun applyFixPatch(projectRootPath: String, suggestionText: String): UiFixPatchResult {
+        val mgr = ctx.manager ?: return UiFixPatchResult(
+            applied = false,
+            message = "Applying a fix is not supported by this backend",
+        )
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val result = mgr.applyFixPatch(projectRootPath, suggestionText)
+                UiFixPatchResult(
+                    applied = result.applied,
+                    file = result.file,
+                    line = result.line,
+                    message = result.message,
+                )
+            }.getOrElse { e ->
+                log.error("Apply fix failed for $projectRootPath", e)
+                UiFixPatchResult(applied = false, message = e.message ?: "Couldn't apply the fix")
+            }
+        }
     }
 
     override suspend fun inspectApk(apkPath: String): UiApkInfo? {

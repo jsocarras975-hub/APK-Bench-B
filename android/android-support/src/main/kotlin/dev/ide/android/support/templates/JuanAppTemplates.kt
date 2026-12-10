@@ -4,6 +4,7 @@ package dev.ide.android.support.templates
 
 import dev.ide.android.support.AndroidApiLevels
 import dev.ide.android.support.AndroidFacet
+import dev.ide.android.support.BuildFeatures
 import dev.ide.model.BuildSystemId
 import dev.ide.model.template.ProjectScaffold
 import dev.ide.model.template.ProjectTemplate
@@ -24,7 +25,7 @@ import dev.ide.model.template.TemplateParameter
  * The Telegram-style client fork is deliberately NOT a template: it is far too big to scaffold and
  * licensing-sensitive. These three are the ones that fit in a starter.
  */
-private object JuanAppTemplateSupport {
+internal object JuanAppTemplateSupport {
 
     /** The one `app` module (android-app) every template below scaffolds, plus the shared files. */
     fun baseApp(
@@ -34,6 +35,10 @@ private object JuanAppTemplateSupport {
         targetSdk: Int,
         primaryColor: String,
         stringsXml: String,
+        /** Compose (or another build feature) for the module; default is none (a View-based app). */
+        buildFeatures: BuildFeatures = BuildFeatures(),
+        /** The Application subclass name (without the leading dot) when the template has one. */
+        applicationName: String? = null,
     ) {
         val pkg = args.packageName
         scaffold.workspace.beginModification().apply {
@@ -50,6 +55,7 @@ private object JuanAppTemplateSupport {
                         compileSdk = AndroidTemplateSupport.COMPILE_SDK,
                         minSdk = minSdk,
                         targetSdk = targetSdk,
+                        buildFeatures = buildFeatures,
                     ),
                 )
             }
@@ -63,7 +69,7 @@ private object JuanAppTemplateSupport {
             <?xml version="1.0" encoding="utf-8"?>
             <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="$pkg">
                 <application
-                    android:allowBackup="true"
+                    ${if (applicationName != null) "android:name=\".$applicationName\"\n" else ""}android:allowBackup="true"
                     android:icon="@mipmap/ic_launcher"
                     android:label="@string/app_name"
                     android:roundIcon="@mipmap/ic_launcher_round"
