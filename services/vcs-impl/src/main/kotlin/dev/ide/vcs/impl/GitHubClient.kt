@@ -6,6 +6,7 @@ import dev.ide.vcs.ForgeArtifact
 import dev.ide.vcs.ForgeClient
 import dev.ide.vcs.ForgePullRequest
 import dev.ide.vcs.ForgeRelease
+import dev.ide.vcs.ForgeReleaseAsset
 import dev.ide.vcs.ForgeRepo
 import dev.ide.vcs.ForgeWorkflowRun
 import dev.ide.vcs.VcsAccount
