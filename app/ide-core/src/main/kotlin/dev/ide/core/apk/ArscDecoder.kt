@@ -9,7 +9,7 @@ import java.nio.ByteOrder
  * The resource table maps the numeric ids an APK's binary XML uses (`0xPPTTEEEE`) to type + entry names,
  * and holds the app's own values (strings, colors, dimensions, styles, arrays, …). This parses it —
  * package headers, type/key string pools, type chunks and their entries (simple values and complex
- * "bag" entries for styles and arrays) — so the decoder can write real `res/values/*.xml` files and
+ * "bag" entries for styles and arrays) — so the decoder can write real `res/values` XML files and
  * resolve `@0x7f…` references in the decoded XML back to `@type/name`.
  *
  * It never executes anything and never throws on a malformed table: what parsed so far is what you get.
@@ -60,7 +60,7 @@ class ArscDecoder(bytes: ByteArray) {
         return "@$type/$name"
     }
 
-    /** The `res/values/*.xml` files for the decoded values: file name → XML text. */
+    /** The `res/values` XML files for the decoded values: file name → XML text. */
     fun valuesXml(): Map<String, String> {
         val bodies = LinkedHashMap<String, MutableList<String>>()
         fun emit(file: String, type: String, render: (ArscValue) -> String?) {

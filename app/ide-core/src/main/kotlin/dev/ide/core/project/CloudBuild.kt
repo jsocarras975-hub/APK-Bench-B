@@ -71,7 +71,7 @@ object CloudBuild {
                     val out = targetDir.resolve(name).normalize()
                     if (out.startsWith(targetDir.normalize())) {
                         Files.copy(zip, out, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-                        written += out
+                        written.add(out)
                     }
                 }
                 zip.closeEntry()

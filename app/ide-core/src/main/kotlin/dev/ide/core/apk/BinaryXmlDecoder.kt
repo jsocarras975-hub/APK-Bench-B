@@ -6,7 +6,7 @@ import java.nio.ByteOrder
 /**
  * Binary Android XML (AXML) → readable text, for the APK-as-project decoder.
  *
- * An APK stores its manifest and every `res/*.xml` in Android's binary XML form: a string pool plus
+ * An APK stores its manifest and every XML file under `res/` in Android's binary XML form: a string pool plus
  * start/end-element chunks. This walks those chunks (string pool `0x0001`, namespaces `0x0100`/`0x0101`,
  * elements `0x0102`/`0x0103`, text `0x0104`) into a small tree and renders it, so a decoded project has a
  * manifest and layouts a person can actually read and edit. It never executes anything and answers null

@@ -112,7 +112,7 @@ object CrashCatcher {
         val matches = ArrayList<Path>()
         runCatching {
             Files.walk(projectRoot).use { stream ->
-                stream.filter { Files.isRegularFile(it) && it.name == fileName }.forEach { matches += it }
+                stream.filter { Files.isRegularFile(it) && it.name == fileName }.forEach { matches.add(it) }
             }
         }
         if (matches.isEmpty()) return null

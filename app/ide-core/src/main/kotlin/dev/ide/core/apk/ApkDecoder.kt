@@ -12,9 +12,9 @@ import kotlin.io.path.writeText
 /**
  * An APK → an editable Bench-B project, for "Open an APK as a project".
  *
- * Pure Kotlin, no apktool and no new dependency: the APK is a zip, its manifest and `res/*.xml` files are
- * binary XML ([BinaryXmlDecoder]), its values live in `resources.arsc` ([ArscDecoder]), and everything else
- * the app needs at runtime — assets, native libraries, dex files — is copied verbatim. The result is a
+ * Pure Kotlin, no apktool and no new dependency: the APK is a zip, its manifest and the XML files under
+ * `res/` are binary XML ([BinaryXmlDecoder]), its values live in `resources.arsc` ([ArscDecoder]), and
+ * everything else the app needs at runtime — assets, native libraries, dex files — is copied verbatim. The result is a
  * Bench-B project you can browse and edit, and rebuild with [ApkRepacker] through the one-tap chain.
  *
  * Honest limits (also written into the project's README, so nobody discovers them by surprise):
