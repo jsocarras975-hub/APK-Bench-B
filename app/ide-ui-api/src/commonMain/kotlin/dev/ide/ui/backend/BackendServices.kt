@@ -1050,6 +1050,21 @@ interface ProjectService {
     /** Drop what [extractProjectArchive] unpacked, when its import is abandoned. */
     suspend fun discardProjectArchive() {}
 
+    /** The cloud build in flight (see [cloudBuild]); idle when none is. */
+    val cloudBuildProgress: StateFlow<UiCloudBuildProgress> get() = MutableStateFlow(UiCloudBuildProgress())
+
+    /**
+     * Build the project at [projectRootPath] with its own Gradle on GitHub Actions, under the signed-in GitHub
+     * account — for what the phone can't build (native code, Flutter, React Native, Gradle plugins, custom
+     * tasks). Waits for the run and downloads the APK/bundle into the project's `build/outputs/cloud/`, where
+     * "My APKs" records it. [release] and [bundle] mean the same as in [buildZipToApk].
+     */
+    suspend fun cloudBuild(projectRootPath: String, release: Boolean = false, bundle: Boolean = false): UiCloudBuild =
+        UiCloudBuild(ok = false, message = "Cloud build is not supported by this backend")
+
+    /** Stop waiting for the cloud build in flight. The run itself keeps going on GitHub. */
+    suspend fun cancelCloudBuild() {}
+
     /** The APKs one-tap builds have recorded ("My APKs"), newest first. */
     suspend fun builtApks(): List<UiBuiltApk> = emptyList()
 

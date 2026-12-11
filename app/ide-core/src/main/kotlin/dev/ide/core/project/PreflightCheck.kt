@@ -1,5 +1,6 @@
 package dev.ide.core.project
 
+import dev.ide.core.cloud.CloudBuildAdvisor
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -7,12 +8,15 @@ import java.nio.file.Path
  * One finding from the pre-flight check of an extracted project, run before a one-tap build starts.
  *
  * A [blocking] finding stops the build (the one-tap screen shows the list and offers "Build anyway");
- * anything else is a warning or a note and the build goes ahead. The check only READS files — it never
- * executes a build script — so a project it cannot read is reported, never a reason to fail the import.
+ * anything else is a warning or a note and the build goes ahead. [suggestsCloudBuild] marks a finding the
+ * cloud build ([dev.ide.core.cloud.CloudBuildRunner]) would solve — the screen then offers it. The check only
+ * READS files — it never executes a build script — so a project it cannot read is reported, never a reason
+ * to fail the import.
  */
 data class PreflightIssue(
     val blocking: Boolean,
     val message: String,
+    val suggestsCloudBuild: Boolean = false,
 )
 
 /**
@@ -37,6 +41,15 @@ object PreflightCheck {
             )
             return issues
         }
+
+        val needs = runCatching { CloudBuildAdvisor.scan(root) }.getOrDefault(emptyList())
+        val framework = CloudBuildAdvisor.framework(root)
+        if (framework != CloudBuildAdvisor.Framework.GRADLE) {
+            // Flutter / React Native: the phone engine can't build these at all; the cloud build can.
+            needs.forEach { issues += PreflightIssue(blocking = false, it.message, suggestsCloudBuild = true) }
+            return issues
+        }
+
         if (settings == null) {
             issues += PreflightIssue(
                 blocking = false,
@@ -117,6 +130,9 @@ object PreflightCheck {
                 "This project asks for Java ${javaVersions.joinToString(", ")}.",
             )
         }
+
+        // What only real Gradle can do: say so, and point at the cloud build.
+        for (need in needs) issues += PreflightIssue(blocking = false, need.message, suggestsCloudBuild = true)
 
         if (!Files.isRegularFile(root.resolve("local.properties"))) {
             issues += PreflightIssue(

@@ -714,6 +714,13 @@ We never collect your code, file or project names, what you type, or anything th
     <string name="one_tap_cloud_path">Folder in the repo (optional)</string>
     <string name="one_tap_cloud_send">Send to the cloud</string>
     <string name="one_tap_cloud_sending">Sending…</string>
+    <string name="cloud_build_title">Cloud build (real Gradle)</string>
+    <string name="cloud_build_hint">Builds this project with its own Gradle on your GitHub account, in a private repository. Use it for anything the phone can't build: native C/C++ code, Flutter, React Native, Gradle plugins and custom tasks.</string>
+    <string name="cloud_build_recommended">The check above found something only real Gradle can build. Cloud build runs this project's own Gradle on your GitHub account (a private repository) and brings the APK back here.</string>
+    <string name="cloud_build_start">Build in the cloud</string>
+    <string name="cloud_build_stop">Stop waiting</string>
+    <string name="cloud_build_install">Install</string>
+    <string name="cloud_build_open_run">Open the build on GitHub</string>
     <string name="one_tap_bundle_note">Bundles can’t be installed directly — upload this to Google Play.</string>
     <string name="one_tap_pick_folder">Build a project folder</string>
     <string name="one_tap_pick_apk">Open an APK as a project</string>

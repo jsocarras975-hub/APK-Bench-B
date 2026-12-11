@@ -1043,6 +1043,46 @@ class ProjectManager private constructor(
         )
     }
 
+    // --- cloud build (real Gradle on the user's GitHub Actions) ---------------------------------
+
+    /** What [cloudBuild] did: the APKs/bundles it downloaded, or why it stopped (with the log's end). */
+    data class CloudBuildOutcome(
+        val ok: Boolean,
+        val message: String,
+        val outputs: List<Path> = emptyList(),
+        val runUrl: String? = null,
+        val logTail: List<String> = emptyList(),
+    )
+
+    /**
+     * Build the project at [projectRootPath] with its own Gradle on GitHub Actions, under the signed-in GitHub
+     * account (see [dev.ide.core.cloud.CloudBuildRunner]) — for what the phone engine can't build: native
+     * code, Flutter, React Native, Gradle plugins, custom tasks. The result is downloaded into the project's
+     * `build/outputs/cloud/` folder and recorded in "My APKs". Blocking: call off the main thread.
+     */
+    fun cloudBuild(
+        projectRootPath: String,
+        release: Boolean = false,
+        bundle: Boolean = false,
+        progress: (String) -> Unit = {},
+        cancelled: () -> Boolean = { false },
+    ): CloudBuildOutcome {
+        val root = Paths.get(projectRootPath)
+        if (!Files.isDirectory(root)) return CloudBuildOutcome(false, "That project folder doesn't exist any more.")
+        val kind = when {
+            bundle -> dev.ide.core.cloud.CloudBuildKind.RELEASE_BUNDLE
+            release -> dev.ide.core.cloud.CloudBuildKind.RELEASE_APK
+            else -> dev.ide.core.cloud.CloudBuildKind.DEBUG_APK
+        }
+        val runner = dev.ide.core.cloud.CloudBuildRunner(
+            vcsConfigDir = sharedRoot.resolve("vcs").also { runCatching { Files.createDirectories(it) } },
+            stagingRoot = sharedRoot.resolve("cloud-build"),
+        )
+        val r = runner.run(root, kind, progress, cancelled)
+        if (r.ok) runCatching { recordBuiltApks(projectRootPath, root.fileName?.toString() ?: "project") }
+        return CloudBuildOutcome(r.ok, r.message, r.outputs, r.runUrl, r.logTail)
+    }
+
     // --- built APK library ("My APKs") ---------------------------------------------------------
 
     /** The recorded APKs, kept in the app-global preferences (one key, one line per entry). */

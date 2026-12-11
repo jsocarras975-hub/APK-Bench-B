@@ -274,7 +274,25 @@ data class UiPreflightIssue(
     /** True when the finding stops the build unless the user chooses "Build anyway". */
     val blocking: Boolean,
     val message: String,
+    /** True when the cloud build ([ProjectService.cloudBuild]) would build what this finding is about. */
+    val suggestsCloudBuild: Boolean = false,
 )
+
+/**
+ * What a cloud build ([ProjectService.cloudBuild]) did: [ok] with the downloaded [outputs] (absolute paths of
+ * the APKs/bundles), or why it stopped in plain words, with the end of GitHub's log in [logTail] when the
+ * build itself failed. [runUrl] opens the run on GitHub.
+ */
+data class UiCloudBuild(
+    val ok: Boolean,
+    val message: String,
+    val outputs: List<String> = emptyList(),
+    val runUrl: String = "",
+    val logTail: List<String> = emptyList(),
+)
+
+/** The cloud build in flight: [running], and its latest step in plain words. */
+data class UiCloudBuildProgress(val running: Boolean = false, val step: String = "")
 
 /** One app being watched for crashes, as the "My APKs" list shows it. */
 data class UiWatchedApp(

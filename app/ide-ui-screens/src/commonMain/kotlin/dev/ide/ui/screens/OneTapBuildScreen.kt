@@ -29,6 +29,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,6 +38,7 @@ import dev.ide.ui.backend.FileActions
 import dev.ide.ui.backend.IdeBackend
 import dev.ide.ui.backend.RunStatus
 import dev.ide.ui.backend.UiApkDecode
+import dev.ide.ui.backend.UiCloudBuild
 import dev.ide.ui.backend.UiDecodedRebuild
 import dev.ide.ui.backend.UiOneTapBuild
 import dev.ide.ui.backend.UiPreflightIssue
@@ -48,6 +50,13 @@ import dev.ide.ui.components.PrimaryActionButton
 import dev.ide.ui.generated.resources.Res
 import kotlinx.coroutines.delay
 import dev.ide.ui.generated.resources.cancel
+import dev.ide.ui.generated.resources.cloud_build_hint
+import dev.ide.ui.generated.resources.cloud_build_install
+import dev.ide.ui.generated.resources.cloud_build_open_run
+import dev.ide.ui.generated.resources.cloud_build_recommended
+import dev.ide.ui.generated.resources.cloud_build_start
+import dev.ide.ui.generated.resources.cloud_build_stop
+import dev.ide.ui.generated.resources.cloud_build_title
 import dev.ide.ui.generated.resources.one_tap_apk_decoded_summary
 import dev.ide.ui.generated.resources.one_tap_apk_decoded_title
 import dev.ide.ui.generated.resources.one_tap_apk_hint
@@ -698,6 +707,15 @@ fun OneTapBuildScreen(
             PreflightChecklist(preflightIssues)
         }
 
+        // Cloud build: the project's own Gradle on the user's GitHub Actions, for what the phone can't build.
+        // Offered once a project is known — up front when the check found something only Gradle can do,
+        // and after any failure or block.
+        val cloudRoot = result?.projectRootPath.orEmpty()
+        val cloudRecommended = preflightIssues.any { it.suggestsCloudBuild }
+        if (cloudRoot.isNotBlank() && (cloudRecommended || phase == OneTapPhase.Failed || phase == OneTapPhase.Done)) {
+            CloudBuildSection(backend, fileActions, cloudRoot, releaseBuild, bundleBuild, cloudRecommended)
+        }
+
         if (phase == OneTapPhase.Done) {
             val r = result
             val decoded = decodeResult
@@ -973,6 +991,90 @@ fun OneTapBuildScreen(
             scope.launch { backend.projects.discardProjectArchive() }
         },
     )
+}
+
+@Composable
+private fun CloudBuildSection(
+    backend: IdeBackend,
+    fileActions: FileActions,
+    projectRootPath: String,
+    release: Boolean,
+    bundle: Boolean,
+    recommended: Boolean,
+) {
+    val scope = rememberCoroutineScope()
+    val progress by backend.projects.cloudBuildProgress.collectAsState()
+    var outcome by remember(projectRootPath) { mutableStateOf<UiCloudBuild?>(null) }
+    var showCloudLog by remember(projectRootPath) { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(Res.string.cloud_build_title),
+            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            stringResource(if (recommended) Res.string.cloud_build_recommended else Res.string.cloud_build_hint),
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (progress.running) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                CircularProgressIndicator(Modifier.size(20.dp))
+                Text(progress.step, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+            }
+            OutlinedButton(onClick = { scope.launch { backend.projects.cancelCloudBuild() } }) {
+                Text(stringResource(Res.string.cloud_build_stop))
+            }
+        } else {
+            Button(onClick = {
+                outcome = null
+                scope.launch { outcome = backend.projects.cloudBuild(projectRootPath, release, bundle) }
+            }) { Text(stringResource(Res.string.cloud_build_start)) }
+        }
+        outcome?.let { o ->
+            Text(
+                o.message,
+                style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                color = if (o.ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+            for (path in o.outputs) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        path.substringAfterLast('/'), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (fileActions.canInstallApk && path.endsWith(".apk", ignoreCase = true)) {
+                        TextButton(onClick = { fileActions.installApk(path) }) { Text(stringResource(Res.string.cloud_build_install)) }
+                    }
+                    TextButton(onClick = { fileActions.share(path) }) { Text(stringResource(Res.string.one_tap_share)) }
+                }
+            }
+            if (o.runUrl.isNotBlank()) {
+                TextButton(onClick = {
+                    if (fileActions.canOpenUrl) fileActions.openUrl(o.runUrl) else runCatching { uriHandler.openUri(o.runUrl) }
+                }) {
+                    Text(stringResource(Res.string.cloud_build_open_run))
+                }
+            }
+            if (o.logTail.isNotEmpty()) {
+                TextButton(onClick = { showCloudLog = !showCloudLog }) {
+                    Text(stringResource(if (showCloudLog) Res.string.one_tap_hide_log else Res.string.one_tap_show_log))
+                }
+                if (showCloudLog) {
+                    SelectionContainer {
+                        Column(Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                            for (line in o.logTail) {
+                                Text(
+                                    line, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** The pre-flight checklist: blocking problems in red, warnings and notes as plain bullets. */

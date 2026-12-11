@@ -29,6 +29,8 @@ import dev.ide.ui.backend.UiApkSizePart
 import dev.ide.ui.backend.UiArchiveProject
 import dev.ide.ui.backend.UiBuildVariant
 import dev.ide.ui.backend.UiBuiltApk
+import dev.ide.ui.backend.UiCloudBuild
+import dev.ide.ui.backend.UiCloudBuildProgress
 import dev.ide.ui.backend.UiCompatibilityInfo
 import dev.ide.ui.backend.UiCrashCheck
 import dev.ide.ui.backend.UiCrashReport
@@ -65,6 +67,7 @@ import dev.ide.ui.backend.UiSyncResult
 import dev.ide.ui.backend.UiTemplateParam
 import dev.ide.ui.backend.UiUnrecognizedProject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 import java.nio.file.Files
@@ -540,6 +543,38 @@ internal class ProjectBackend(
         }
     }
 
+    // ---- cloud build ----
+
+    private val cloudProgress = MutableStateFlow(UiCloudBuildProgress())
+    override val cloudBuildProgress: StateFlow<UiCloudBuildProgress> get() = cloudProgress
+    @Volatile private var cloudCancelled = false
+
+    override suspend fun cloudBuild(projectRootPath: String, release: Boolean, bundle: Boolean): UiCloudBuild {
+        val mgr = ctx.manager ?: return UiCloudBuild(false, "Cloud build is not supported by this backend")
+        if (cloudProgress.value.running) return UiCloudBuild(false, "A cloud build is already running.")
+        cloudCancelled = false
+        cloudProgress.value = UiCloudBuildProgress(running = true, step = "Starting the cloud build…")
+        return try {
+            withContext(Dispatchers.IO) {
+                val r = mgr.cloudBuild(
+                    projectRootPath, release, bundle,
+                    progress = { step -> cloudProgress.value = UiCloudBuildProgress(running = true, step = step) },
+                    cancelled = { cloudCancelled },
+                )
+                UiCloudBuild(r.ok, r.message, r.outputs.map { it.toString() }, r.runUrl.orEmpty(), r.logTail)
+            }
+        } catch (e: Exception) {
+            log.error("Cloud build failed for $projectRootPath", e)
+            UiCloudBuild(false, e.message ?: "The cloud build stopped.")
+        } finally {
+            cloudProgress.value = UiCloudBuildProgress()
+        }
+    }
+
+    override suspend fun cancelCloudBuild() {
+        cloudCancelled = true
+    }
+
     override suspend fun decodeApkToProject(apkPath: String): UiApkDecode {
         val mgr = ctx.manager ?: return UiApkDecode(error = "Opening an APK as a project is not supported by this backend")
         return withContext(Dispatchers.IO) {
@@ -600,7 +635,7 @@ internal class ProjectBackend(
         variants = variants.map { UiBuildVariant(it, BuildVariants.labelFor(it)) },
         error = error,
         needsKeystore = needsKeystore,
-        preflight = preflight.map { UiPreflightIssue(it.blocking, it.message) },
+        preflight = preflight.map { UiPreflightIssue(it.blocking, it.message, it.suggestsCloudBuild) },
     )
 
     // ---- built APK library ("My APKs") + APK inspector ----
