@@ -1,0 +1,5 @@
+Builds far more projects.
+• Cloud build: run a project's own Gradle on your GitHub account and get the APK back — native C/C++ (NDK), Flutter, React Native, Gradle plugins and custom tasks.
+• The pre-flight check no longer blocks modern projects: version-catalog plugin aliases, convention plugins and multi-module includes are understood. Libraries and plain Kotlin/Java projects build too.
+• Convention plugins written as Kotlin classes (Now in Android style) are read for their plugins, SDK levels, Compose and dependencies.
+• GitHub sign-in now asks for the "workflow" permission — sign in again once to use cloud builds.

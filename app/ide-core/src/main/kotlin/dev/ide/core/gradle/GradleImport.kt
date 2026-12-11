@@ -200,7 +200,12 @@ object GradleImport {
      * comment-stripped body), or a sentinel for a plugin id backed by an imperative `Plugin<Project>` Kotlin
      * class ([imperative] = true, [text] empty) whose configuration the tolerant reader can't evaluate.
      */
-    internal data class ConventionScript(val text: String, val imperative: Boolean)
+    internal data class ConventionScript(
+        val text: String,
+        val imperative: Boolean,
+        /** True when [text] was rebuilt from a `Plugin<Project>` class's source rather than read from a script. */
+        val fromClass: Boolean = false,
+    )
 
     /**
      * The `buildSrc`/`build-logic` convention plugins + shared `const val` version/coordinate constants a
@@ -262,7 +267,7 @@ object GradleImport {
         val useAndroidX = rootProps["android.useAndroidX"]?.trim()?.toBooleanStrictOrNull()
         val gradleJvmArgs = rootProps["org.gradle.jvmargs"]?.trim()?.takeIf { it.isNotBlank() }
         val rootVars = resolveVars(rootProps + collectVars(rootBuild))
-        val conventions = buildConventionIndex(root)
+        val conventions = buildConventionIndex(root, catalog)
 
         val projectDirs = parseProjectDirs(settings)
         val paths = parseIncludes(settings).ifEmpty { discoverModuleDirs(root) }
@@ -288,6 +293,9 @@ object GradleImport {
         }
         if (conventions.conventions.isNotEmpty())
             notes.add("Read ${conventions.conventions.size} convention plugin(s) from buildSrc/build-logic.")
+        conventions.conventions.count { it.value.fromClass }.takeIf { it > 0 }?.let {
+            notes.add("Read $it convention plugin(s) written as Kotlin classes, from what their source applies and sets.")
+        }
         val includedBuilds = parseIncludedBuilds(settings)
         for (b in includedBuilds) notes.add(
             "Includes the separate build at `$b` — its modules aren't imported here; open that folder as its own project to build it.",
@@ -335,11 +343,16 @@ object GradleImport {
         val out = LinkedHashSet<String>()
         for (line in settings.lineSequence()) {
             val trimmed = line.trim()
-            if (!trimmed.startsWith("include")) continue
-            for (m in Regex("""['"](:[^'"]+)['"]""").findAll(trimmed)) out.add(m.groupValues[1])
+            // `include ':app'`, `include("app", ":lib")` — but never `includeBuild(…)` or `includeGroup(…)`.
+            if (!INCLUDE_LINE.containsMatchIn(trimmed)) continue
+            for (m in INCLUDE_PATH.findAll(trimmed)) out.add(normalizeGradlePath(m.groupValues[1]))
         }
         return out.toList()
     }
+
+    private val INCLUDE_LINE = Regex("""^include(?:\s|\()""")
+    /** A quoted Gradle path, with or without its leading colon (Gradle accepts `include 'app'`). */
+    private val INCLUDE_PATH = Regex("""['"](:?[\w.\-]+(?::[\w.\-]+)*)['"]""")
 
     /** `includeBuild("…")` / `includeBuild '…'` / `includeBuild(file("…"))` in settings: a separate build
      *  the project depends on, whose modules this importer does not read (see the note in [parse]). */
@@ -1444,12 +1457,17 @@ object GradleImport {
 
     /** Scan buildSrc/build-logic for precompiled `.gradle.kts` script plugins, imperative plugin ids
      *  (`gradlePlugin { … id = "…" }`), and shared `const val` string constants. Tolerant; never throws. */
-    private fun buildConventionIndex(root: Path): ConventionIndex {
+    private fun buildConventionIndex(root: Path, catalog: GradleVersionCatalog = GradleVersionCatalog.EMPTY): ConventionIndex {
         val roots = listOf(root.resolve("buildSrc"), root.resolve("build-logic")).filter { Files.isDirectory(it) }
         if (roots.isEmpty()) return ConventionIndex.EMPTY
         val conventions = LinkedHashMap<String, ConventionScript>()
         val qualifiedConstants = LinkedHashMap<String, String>()
         val imperativeIds = LinkedHashSet<String>()
+        /** Plugin id → its `implementationClass` simple name, from the `gradlePlugin { }` registrations. */
+        val implementationClasses = LinkedHashMap<String, String>()
+        /** Every Kotlin source under buildSrc/build-logic, by the simple class names it declares. */
+        val kotlinSources = LinkedHashMap<String, String>()
+        val allKotlin = StringBuilder()
         for (base in roots) runCatching {
             Files.walk(base).use { stream ->
                 stream.filter { Files.isRegularFile(it) }.forEach { file ->
@@ -1467,16 +1485,33 @@ object GradleImport {
                         fn.endsWith(".kt") || fn == "build.gradle.kts" || fn == "build.gradle" -> {
                             val text = readStripped(file) ?: return@forEach
                             collectConstants(text, qualifiedConstants)
+                            if (fn.endsWith(".kt")) {
+                                allKotlin.append(text).append('\n')
+                                for (m in CLASS_DECL.findAll(text)) kotlinSources.putIfAbsent(m.groupValues[1], text)
+                            }
                             GradleScript.blockBody(text, "gradlePlugin")?.let { gp ->
-                                for (m in Regex("""\bid\s*=\s*['"]([\w.\-]+)['"]""").findAll(gp)) imperativeIds.add(m.groupValues[1])
+                                for ((id, impl) in pluginRegistrations(gp, catalog)) {
+                                    imperativeIds.add(id)
+                                    impl?.let { implementationClasses[id] = it }
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        // A registered plugin id with no precompiled script → an imperative Plugin<Project> class we can't read.
-        for (id in imperativeIds) conventions.putIfAbsent(id, ConventionScript("", imperative = true))
+        // A registered plugin id with no precompiled script → an imperative Plugin<Project> class. Its source is
+        // read for what it applies and configures (plugins, SDK levels, Compose, catalog dependencies) and that is
+        // turned into an equivalent script, so a Now-in-Android-style build imports like a script-plugin one.
+        // Only a class whose source isn't here, or that sets up nothing readable, stays an opaque sentinel.
+        val helpers = allKotlin.toString()
+        for (id in imperativeIds) {
+            if (id in conventions) continue
+            val classText = implementationClasses[id]?.let { kotlinSources[it.substringAfterLast('.')] }
+            val synthesized = classText?.let { synthesizeConventionScript(it, helpers, catalog) }
+            conventions[id] = if (synthesized != null) ConventionScript(synthesized, imperative = false, fromClass = true)
+            else ConventionScript("", imperative = true)
+        }
         val constants = publishConstants(qualifiedConstants)
         return if (conventions.isEmpty() && constants.isEmpty()) ConventionIndex.EMPTY
         else ConventionIndex(conventions, constants)
@@ -1514,6 +1549,80 @@ object GradleImport {
      * lets it omit. A suffix two constants share with DIFFERENT values is left out: it names neither of them,
      * and answering with one would silently put the wrong library on the classpath.
      */
+    private val CLASS_DECL = Regex("""\b(?:class|object)\s+(\w+)""")
+
+    /**
+     * `(id, implementationClass)` for each plugin a `gradlePlugin { }` body registers. The id may be a literal or
+     * a catalog reference (`libs.plugins.x.get().pluginId`, resolved through [catalog]); a registration whose id
+     * can't be read is skipped.
+     */
+    internal fun pluginRegistrations(gradlePluginBody: String, catalog: GradleVersionCatalog): List<Pair<String, String?>> {
+        val starts = Regex("""\bid\s*=""").findAll(gradlePluginBody).map { it.range.first }.toList()
+        return starts.mapIndexedNotNull { i, start ->
+            val end = starts.getOrNull(i + 1) ?: gradlePluginBody.length
+            val chunk = gradlePluginBody.substring(start, end)
+            val id = firstGroup(chunk, """^id\s*=\s*['"]([\w.\-]+)['"]""")
+                ?: firstGroup(chunk, """^id\s*=\s*libs\.plugins\.([\w.]+?)(?:\.asProvider\(\))?\.get\(\)\s*\.pluginId""")
+                    ?.let { catalog.plugin(it)?.id }
+                ?: return@mapIndexedNotNull null
+            val impl = firstGroup(chunk, """implementationClass\s*=\s*['"]([\w.$]+)['"]""")
+            id to impl
+        }
+    }
+
+    /**
+     * An equivalent `plugins`/`android`/`dependencies` script for a `Plugin<Project>` class, read from its source
+     * ([classText]): the plugin ids it applies, the SDK levels and Compose switch it sets (looked up in the shared
+     * [helpers] — every Kotlin file under buildSrc/build-logic — when the class delegates to a helper such as
+     * `configureKotlinAndroid(this)`), and the catalog libraries it adds. Null when nothing readable was found.
+     */
+    internal fun synthesizeConventionScript(classText: String, helpers: String, catalog: GradleVersionCatalog): String? {
+        val plugins = LinkedHashSet<String>()
+        Regex("""\bapply\s*\(\s*(?:plugin\s*=\s*)?['"]([\w.\-]+)['"]\s*\)""").findAll(classText).forEach { plugins += it.groupValues[1] }
+        Regex("""libs\.findPlugin\(\s*['"]([\w.\-]+)['"]\s*\)""").findAll(classText).forEach { m ->
+            catalog.plugin(m.groupValues[1])?.id?.let { plugins += it }
+        }
+        Regex("""libs\.plugins\.([\w.]+?)(?:\.asProvider\(\))?\.get\(\)""").findAll(classText).forEach { m ->
+            catalog.plugin(m.groupValues[1])?.id?.let { plugins += it }
+        }
+        val deps = LinkedHashSet<String>()
+        val lib = """libs\.find(Library|Bundle)\(\s*['"]([\w.\-]+)['"]\s*\)"""
+        Regex("""(?:add\(\s*['"](\w+)['"]\s*,|['"](\w+)['"]\s*\()\s*$lib""").findAll(classText).forEach { m ->
+            val config = m.groupValues[1].ifEmpty { m.groupValues[2] }
+            val key = GradleVersionCatalog.normalize(m.groupValues[4])
+            deps += if (m.groupValues[3] == "Bundle") "$config(libs.bundles.$key)" else "$config(libs.$key)"
+        }
+        Regex("""(?:add\(\s*['"](\w+)['"]\s*,|['"](\w+)['"]\s*\()\s*project\(\s*['"](:[^'"]+)['"]\s*\)""").findAll(classText).forEach { m ->
+            deps += "${m.groupValues[1].ifEmpty { m.groupValues[2] }}(project(\"${m.groupValues[3]}\"))"
+        }
+        fun sdk(key: String): String? =
+            firstGroup(classText, """\b$key\s*=\s*(\d+)""") ?: firstGroup(helpers, """\b$key\s*=\s*(\d+)""")
+        val isAndroid = plugins.any { it.startsWith("com.android.") }
+        val compose = Regex("""\bcompose\s*=\s*true""").containsMatchIn(classText) ||
+            Regex("""configure\w*Compose\s*\(""").containsMatchIn(classText)
+        if (plugins.isEmpty() && deps.isEmpty() && !compose) return null
+        return buildString {
+            appendLine("plugins {")
+            plugins.forEach { appendLine("    id(\"$it\")") }
+            appendLine("}")
+            if (isAndroid) {
+                appendLine("android {")
+                sdk("compileSdk")?.let { appendLine("    compileSdk = $it") }
+                appendLine("    defaultConfig {")
+                sdk("minSdk")?.let { appendLine("        minSdk = $it") }
+                if ("com.android.application" in plugins) sdk("targetSdk")?.let { appendLine("        targetSdk = $it") }
+                appendLine("    }")
+                if (compose) appendLine("    buildFeatures { compose = true }")
+                appendLine("}")
+            }
+            if (deps.isNotEmpty()) {
+                appendLine("dependencies {")
+                deps.forEach { appendLine("    $it") }
+                appendLine("}")
+            }
+        }
+    }
+
     private fun publishConstants(qualified: Map<String, String>): Map<String, String> {
         val out = LinkedHashMap<String, String>()
         val ambiguous = HashSet<String>()
